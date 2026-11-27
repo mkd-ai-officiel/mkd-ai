@@ -1,0 +1,6 @@
+fastapi
+uvicorn[standard]
+PyJWT
+python-multipart
+google-genai
+requests
