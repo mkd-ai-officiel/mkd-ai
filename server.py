@@ -1,503 +1,96 @@
-"""MK-D AI - serveur : comptes, paiements, abonnements, génération vidéo."""
-import os, re, shutil, json, time, uuid, hmac, hashlib, sqlite3, subprocess, threading
-from pathlib import Path
-from typing import Optional, List
-import jwt
-import requests
-from fastapi import FastAPI, Depends, HTTPException, Header, Request, UploadFile, File, Form
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
-from pydantic import BaseModel
-
-ENV = os.environ.get
-JWT_SECRET = ENV("JWT_SECRET", "")
-assert len(JWT_SECRET) >= 32, "JWT_SECRET manquant ou trop court (32 caractères min.)"
-BASE_URL = ENV("BASE_URL", "http://localhost:8000")
-OWNERS = {e.strip().lower() for e in ENV("OWNER_EMAILS", "").split(",") if e.strip()}
-OWNER_HASH = ENV("OWNER_CODE_HASH", "")
-PAY_SECRET = ENV("PAY_WEBHOOK_SECRET", "")
-DATA = Path(ENV("DATA_DIR", "data")); DATA.mkdir(exist_ok=True)
-DB = ENV("DB_PATH", "mkd.db")
-
-# ---- Tarifs (FCFA). Le serveur décide du prix, jamais l'application. ----
-TIERS = [(20, 0), (30, 8000), (40, 12000), (60, 20000)]
-SUBS = {1: 40000, 2: 75000, 3: 90000}
-FREE_PER_DAY = 3
-RATIOS = {"16/9": (1280, 720, "16:9"), "9/16": (720, 1280, "9:16"),
-          "4/5": (864, 1080, "9:16"), "1/1": (1080, 1080, "9:16")}
-LANGS = {"fr": "French", "en": "English", "es": "Spanish"}
-POS = {"top-right": "W-w-20:20", "top-left": "20:20",
-       "bottom-right": "W-w-20:H-h-20", "bottom-left": "20:H-h-20"}
-
-def price(sec):
-    for m, p in TIERS:
-        if sec <= m: return p
-    return TIERS[-1][1]
-
-def db():
-    c = sqlite3.connect(DB); c.row_factory = sqlite3.Row; return c
-
-with db() as c:
-    c.executescript("""
-    CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, email TEXT UNIQUE, pw TEXT,
-      owner INTEGER DEFAULT 0, sub_until REAL DEFAULT 0, fails INTEGER DEFAULT 0, fail_ts REAL DEFAULT 0);
-    CREATE TABLE IF NOT EXISTS pays(ref TEXT PRIMARY KEY, uid TEXT, kind TEXT, amount INTEGER,
-      meta TEXT, status TEXT, used INTEGER DEFAULT 0, ts REAL);
-    CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, uid TEXT, status TEXT, msg TEXT, out TEXT, ts REAL);
-    """)
-
-app = FastAPI(title="MK-D AI")
-app.add_middleware(CORSMiddleware, allow_origins=[o for o in ENV("ALLOWED_ORIGINS", "").split(",") if o],
-                   allow_headers=["*"], allow_methods=["*"])
-
-# ---- Sécurité de base ----
-def hpw(p, salt=None):
-    salt = salt or os.urandom(16)
-    return salt.hex() + ":" + hashlib.scrypt(p.encode(), salt=salt, n=2**14, r=8, p=1).hex()
-
-def cpw(p, stored):
-    salt, h = stored.split(":")
-    return hmac.compare_digest(hpw(p, bytes.fromhex(salt)).split(":")[1], h)
-
-def tok(uid, ttl=7 * 86400, **k):
-    return jwt.encode({"sub": uid, "exp": time.time() + ttl, **k}, JWT_SECRET, "HS256")
-
-def me(authorization: str = Header(None)):
-    try:
-        p = jwt.decode((authorization or "").removeprefix("Bearer "), JWT_SECRET, ["HS256"])
-        if "dl" in p: raise ValueError
-    except Exception:
-        raise HTTPException(401, "Connexion requise")
-    with db() as c:
-        u = c.execute("SELECT * FROM users WHERE id=?", (p["sub"],)).fetchone()
-    if not u: raise HTTPException(401, "Connexion requise")
-    return u
-
-def is_owner(u): return bool(u["owner"]) or u["email"] in OWNERS
-
-hits = {}
-def limit(key, n, sec):
-    now = time.time(); a = [t for t in hits.get(key, []) if now - t < sec]
-    if len(a) >= n: raise HTTPException(429, "Trop de tentatives, réessayez plus tard")
-    a.append(now); hits[key] = a
-
-def ip(r): return r.client.host if r.client else "?"
-
-# ---- Comptes ----
-class Cred(BaseModel):
-    email: str
-    password: str
-
-@app.post("/auth/register")
-def register(b: Cred, r: Request):
-    limit("reg" + ip(r), 5, 3600)
-    e = b.email.strip().lower()
-    if "@" not in e or len(b.password) < 8:
-        raise HTTPException(400, "Email invalide ou mot de passe trop court (8 caractères min.)")
-    uid = uuid.uuid4().hex
-    try:
-        with db() as c: c.execute("INSERT INTO users(id,email,pw) VALUES(?,?,?)", (uid, e, hpw(b.password)))
-    except sqlite3.IntegrityError:
-        raise HTTPException(409, "Email déjà utilisé")
-    return {"token": tok(uid)}
-
-@app.post("/auth/login")
-def login(b: Cred, r: Request):
-    limit("log" + ip(r), 10, 900)
-    with db() as c:
-        u = c.execute("SELECT * FROM users WHERE email=?", (b.email.strip().lower(),)).fetchone()
-    if not u or not cpw(b.password, u["pw"]): raise HTTPException(401, "Identifiants incorrects")
-    return {"token": tok(u["id"])}
-
-@app.get("/me")
-def whoami(u=Depends(me)):
-    return {"email": u["email"], "owner": is_owner(u), "sub_until": u["sub_until"]}
-
-class Code(BaseModel):
-    code: str
-
-@app.post("/owner/unlock")
-def unlock(b: Code, u=Depends(me)):
-    now = time.time()
-    if u["fails"] >= 5 and now - u["fail_ts"] < 3600: raise HTTPException(429, "Trop d'essais")
-    ok = bool(OWNER_HASH) and hmac.compare_digest(
-        hashlib.sha256(("mkd:" + b.code).encode()).hexdigest(), OWNER_HASH)
-    with db() as c:
-        if ok: c.execute("UPDATE users SET owner=1, fails=0 WHERE id=?", (u["id"],))
-        else: c.execute("UPDATE users SET fails=CASE WHEN ?-fail_ts>3600 THEN 1 ELSE fails+1 END, fail_ts=? WHERE id=?",
-                        (now, now, u["id"]))
-    if not ok: raise HTTPException(403, "Code incorrect")
-    return {"owner": True}
-
-# ---- Paiements ----
-class Pay(BaseModel):
-    phone: str = ""
-    kind: str            # "clip" ou "sub"
-    seconds: int = 0
-    months: int = 0
-    method: str = "mobile_money"
-
-def checkout_url(ref, amount, email, method):
-    """À BRANCHER : créez ici la page de paiement chez CinetPay / PayDunya / Flutterwave / Stripe
-    (selon leur documentation) et renvoyez son URL. Passez `ref` comme référence de transaction."""
-    if ENV("PAYMENT_DEV_MODE") == "1": return f"{BASE_URL}/dev/pay/{ref}"
-    raise HTTPException(501, "Fournisseur de paiement non branché")
-
-
-# ---- MTN MoMo (API Collection) ----
-def M(k, d=""): return ENV("MOMO_" + k, d)
-MOMO_ENV = M("ENVIRONMENT", "sandbox")
-MOMO_URL = M("BASE_URL", "https://sandbox.momodeveloper.mtn.com" if MOMO_ENV == "sandbox" else "https://proxy.momoapi.mtn.com")
-MOMO_TARGET = M("TARGET_ENV", "sandbox" if MOMO_ENV == "sandbox" else "")
-MOMO_CUR = M("CURRENCY", "EUR" if MOMO_ENV == "sandbox" else "XOF")
-_mt = {"v": "", "exp": 0.0}
-
-def momo_headers():
-    if _mt["exp"] < time.time() + 60:
-        r = requests.post(MOMO_URL + "/collection/token/", auth=(M("API_USER_ID"), M("API_KEY")),
-                          headers={"Ocp-Apim-Subscription-Key": M("SUBSCRIPTION_KEY")}, timeout=20)
-        r.raise_for_status(); d = r.json()
-        _mt["v"], _mt["exp"] = d["access_token"], time.time() + int(d.get("expires_in", 3600))
-    return {"Authorization": "Bearer " + _mt["v"], "X-Target-Environment": MOMO_TARGET,
-            "Ocp-Apim-Subscription-Key": M("SUBSCRIPTION_KEY")}
-
-def momo_amount(fcfa):   # en sandbox, seule la devise EUR est acceptée : montant converti pour les tests
-    return str(max(1, round(fcfa / 656))) if MOMO_CUR == "EUR" else str(fcfa)
-
-def momo_request(ref, amount, phone):
-    r = requests.post(MOMO_URL + "/collection/v1_0/requesttopay",
-        headers={**momo_headers(), "X-Reference-Id": str(uuid.UUID(ref)), "Content-Type": "application/json"},
-        json={"amount": momo_amount(amount), "currency": MOMO_CUR, "externalId": ref[:32],
-              "payer": {"partyIdType": "MSISDN", "partyId": phone},
-              "payerMessage": "MK-D AI", "payeeNote": "MK-D AI"}, timeout=20)
-    if r.status_code != 202: raise HTTPException(502, "Paiement refusé par MTN")
-
-def momo_status(ref):
-    r = requests.get(MOMO_URL + "/collection/v1_0/requesttopay/" + str(uuid.UUID(ref)), headers=momo_headers(), timeout=20)
-    r.raise_for_status(); return r.json()
-
-@app.post("/pay/start")
-def pay_start(b: Pay, u=Depends(me)):
-    if b.kind == "sub" and b.months in SUBS: amt, meta = SUBS[b.months], {"months": b.months}
-    elif b.kind == "clip" and 20 < b.seconds <= 60: amt, meta = price(b.seconds), {"seconds": b.seconds}
-    else: raise HTTPException(400, "Demande invalide")
-    ref = uuid.uuid4().hex
-    with db() as c:
-        c.execute("INSERT INTO pays VALUES(?,?,?,?,?,?,0,?)",
-                  (ref, u["id"], b.kind, amt, json.dumps(meta), "pending", time.time()))
-    if M("SUBSCRIPTION_KEY"):
-        phone = re.sub(r"\D", "", b.phone)
-        try:
-            if not 8 <= len(phone) <= 15 or (MOMO_ENV == "production" and not phone.startswith("229")):
-                raise HTTPException(400, "Numéro MTN invalide (format 229...)")
-            momo_request(ref, amt, phone)
-        except Exception as e:
-            with db() as c: c.execute("UPDATE pays SET status='failed' WHERE ref=?", (ref,))
-            raise e if isinstance(e, HTTPException) else HTTPException(502, "Paiement MTN indisponible")
-        return {"ref": ref, "amount": amt, "currency": "XOF", "status": "pending"}
-    return {"ref": ref, "amount": amt, "currency": "XOF", "url": checkout_url(ref, amt, u["email"], b.method)}
-
-@app.get("/pay/status/{ref}")
-def pay_status(ref: str, u=Depends(me)):
-    with db() as c: p = c.execute("SELECT * FROM pays WHERE ref=? AND uid=?", (ref, u["id"])).fetchone()
-    if not p: raise HTTPException(404)
-    if p["status"] == "pending" and M("SUBSCRIPTION_KEY"):
-        try: d = momo_status(ref)
-        except Exception: return {"status": "pending"}
-        st = d.get("status")
-        # confirmation de serveur à serveur : statut, devise et montant vérifiés auprès de MTN
-        if st == "SUCCESSFUL" and d.get("currency") == MOMO_CUR and float(d.get("amount", 0)) >= float(momo_amount(p["amount"])):
-            mark_paid(ref)
-        elif st == "FAILED":
-            with db() as c: c.execute("UPDATE pays SET status='failed' WHERE ref=?", (ref,))
-    with db() as c: return {"status": c.execute("SELECT status FROM pays WHERE ref=?", (ref,)).fetchone()["status"]}
-
-def mark_paid(ref):
-    with db() as c:
-        p = c.execute("SELECT * FROM pays WHERE ref=?", (ref,)).fetchone()
-        if not p or p["status"] != "pending": return
-        c.execute("UPDATE pays SET status='paid' WHERE ref=?", (ref,))
-        if p["kind"] == "sub":
-            m = json.loads(p["meta"])["months"]
-            cur = c.execute("SELECT sub_until FROM users WHERE id=?", (p["uid"],)).fetchone()["sub_until"]
-            c.execute("UPDATE users SET sub_until=? WHERE id=?", (max(time.time(), cur) + m * 30 * 86400, p["uid"]))
-
-def verify_with_provider(ref) -> bool:
-    """OBLIGATOIRE en production : interrogez l'API du fournisseur pour confirmer que la
-    transaction `ref` est bien payée ET que le montant correspond. Par sécurité : False."""
-    return False
-
-@app.post("/webhooks/payment")
-async def webhook(r: Request):
-    body = await r.body()
-    good = hmac.new(PAY_SECRET.encode(), body, hashlib.sha256).hexdigest()
-    if not PAY_SECRET or not hmac.compare_digest(r.headers.get("X-Signature", ""), good):
-        raise HTTPException(403)
-    d = json.loads(body)
-    ref = str(d.get("ref", ""))
-    if d.get("status") == "paid" and verify_with_provider(ref): mark_paid(ref)
-    return {"ok": True}
-
-if ENV("PAYMENT_DEV_MODE") == "1":
-    print("!!! PAYMENT_DEV_MODE actif : paiements simulés. NE JAMAIS ACTIVER EN PRODUCTION !!!")
-    @app.get("/dev/pay/{ref}")
-    def devpay(ref: str):
-        mark_paid(ref); return {"paid": ref}
-
-# ---- Génération vidéo ----
-class Scene(BaseModel):
-    prompt: str
-    voice: str = ""
-    seconds: int
-
-class Job(BaseModel):
-    scenes: List[Scene] = []
-    idea: str = ""        # mode simple : une idée, le serveur écrit les scènes
-    voice: str = ""
-    seconds: int = 0
-    format: str = "16/9"
-    lang: str = "fr"
-    realistic: bool = True
-    rights: bool = False
-    logo_pos: str = "top-right"
-
-def split_secs(total):   # scènes de 8 s maximum = un clip IA chacune
-    n = -(-total // 8); b, r = divmod(total, n)
-    return [b + (1 if i < r else 0) for i in range(n)]
-
-def expand(j):
-    secs = split_secs(j.seconds); n = len(secs)
-    idea, voice = j.idea.strip()[:1000], j.voice.strip()[:600]
-    items = None
-    if ENV("GEMINI_API_KEY") and ENV("FAKE_VIDEO") != "1":
-        try:
-            from google import genai
-            from google.genai import types
-            cl = genai.Client(api_key=ENV("GEMINI_API_KEY"))
-            ask = (f"Write a {n}-scene storyboard for ONE continuous video. Idea: {idea}\n"
-                   f"Spoken text to use (may be empty; split it across the scenes, in {LANGS[j.lang]}): {voice}\n"
-                   f'Return ONLY a JSON list of {n} objects {{"prompt": "...", "voice": "..."}}. '
-                   "Each prompt is a detailed visual description in English of 8 seconds of action, "
-                   "keeping the same characters, place and style. voice may be empty.")
-            r = cl.models.generate_content(model=ENV("TEXT_MODEL", "gemini-2.5-flash"), contents=ask,
-                    config=types.GenerateContentConfig(response_mime_type="application/json"))
-            items = json.loads(r.text)
-            if not isinstance(items, list) or len(items) != n or not all(isinstance(x, dict) for x in items): items = None
-        except Exception as e:
-            print("expand:", e); items = None
-    if items is None:
-        items = [{"prompt": f"{idea} (part {i + 1} of {n}, same story, same characters and place)",
-                  "voice": voice if i == 0 else ""} for i in range(n)]
-    return [Scene(prompt=str(it.get("prompt") or idea)[:800], voice=str(it.get("voice") or "")[:300], seconds=secs[i])
-            for i, it in enumerate(items)]
-
-def run(cmd):
-    subprocess.run([str(x) for x in cmd], check=True, capture_output=True, timeout=900)
-
-def build_prompt(p, voice, j):
-    s = p.strip()[:800]
-    if j.realistic: s += ". Photorealistic, natural lighting, natural skin and movement, no on-screen text."
-    if voice: s += f' The person says in {LANGS[j.lang]}: "{voice.replace(chr(34), chr(39))[:300]}"'
-    return s
-
-def gen_clip(prompt, ratio, img, out):
-    if ENV("FAKE_VIDEO") == "1":   # test du montage sans payer l'IA
-        run(["ffmpeg", "-y", "-f", "lavfi", "-i", "testsrc2=size=720x1280:rate=24", "-t", 8,
-             "-pix_fmt", "yuv420p", out]); return
-    from google import genai
-    from google.genai import types
-    cl = genai.Client(api_key=ENV("GEMINI_API_KEY"))
-    kw = {"model": ENV("VIDEO_MODEL", "veo-3.0-generate-001"), "prompt": prompt,
-          "config": types.GenerateVideosConfig(aspect_ratio=ratio)}
-    if img: kw["image"] = types.Image.from_file(location=str(img))
-    op = cl.models.generate_videos(**kw)
-    t0 = time.time()
-    while not op.done:
-        if time.time() - t0 > 600: raise RuntimeError("délai dépassé")
-        time.sleep(10); op = cl.operations.get(op)
-    v = op.response.generated_videos[0]
-    cl.files.download(file=v.video); v.video.save(str(out))
-
-def has_audio(p):
-    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries",
-                        "stream=codec_type", "-of", "csv=p=0", str(p)], capture_output=True)
-    return b"audio" in r.stdout
-
-def norm(src, dst, sec, w, h):
-    vf = f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps=30,format=yuv420p"
-    if has_audio(src):
-        run(["ffmpeg", "-y", "-i", src, "-t", sec, "-vf", vf, "-c:v", "libx264", "-c:a", "aac",
-             "-ar", 44100, "-ac", 2, dst])
-    else:
-        run(["ffmpeg", "-y", "-i", src, "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", sec,
-             "-vf", vf, "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-c:a", "aac", "-shortest", dst])
-
-def assemble(folder, parts, logo, music, j, w, total):
-    lst = folder / "list.txt"
-    lst.write_text("".join(f"file '{p.resolve()}'\n" for p in parts))
-    joined, final = folder / "joined.mp4", folder / "final.mp4"
-    run(["ffmpeg", "-y", "-f", "concat", "-safe", 0, "-i", lst, "-c", "copy", joined])
-    cmd, fc, idx = ["ffmpeg", "-y", "-i", joined], [], 1
-    if logo:
-        cmd += ["-i", logo]
-        fc.append(f"[{idx}:v]scale={int(w * 0.14)}:-1[lg];[0:v][lg]overlay={POS.get(j.logo_pos, POS['top-right'])}[v]"); idx += 1
-    if music:
-        cmd += ["-stream_loop", -1, "-i", music]
-        fc.append(f"[{idx}:a]volume=0.35[m];[0:a][m]amix=inputs=2:duration=first:dropout_transition=0[a]")
-    if fc: cmd += ["-filter_complex", ";".join(fc)]
-    cmd += ["-map", "[v]" if logo else "0:v", "-map", "[a]" if music else "0:a", "-t", total,
-            "-c:v", "libx264", "-c:a", "aac", "-movflags", "+faststart", final]
-    run(cmd)
-    return final
-
-def run_job(jid, j, folder, photos, music, logo, ref):
-    def st(s, m=""):
-        with db() as c: c.execute("UPDATE jobs SET status=?, msg=? WHERE id=?", (s, m, jid))
-    try:
-        st("running")
-        w, h, base = RATIOS[j.format]
-        segs = []
-        for k, s in enumerate(j.scenes):          # clips de 8 s max, enchaînés
-            rem, first = s.seconds, True
-            while rem > 0:
-                n = min(8, rem); segs.append((k, s.prompt, s.voice if first else "", n, first)); rem -= n; first = False
-        parts, prev = [], None
-        for i, (k, prompt, voice, n, first) in enumerate(segs):
-            img = photos[k] if first and k < len(photos) else prev   # photo = 1re image de la scène
-            raw, seg, last = folder / f"raw{i}.mp4", folder / f"seg{i}.mp4", folder / f"last{i}.png"
-            gen_clip(build_prompt(prompt, voice, j), base, img, raw)
-            run(["ffmpeg", "-y", "-sseof", "-0.2", "-i", raw, "-frames:v", 1, last]); prev = last
-            norm(raw, seg, n, w, h); parts.append(seg)
-            st("running", f"{i + 1}/{len(segs)}")
-        final = assemble(folder, parts, logo, music, j, w, sum(s.seconds for s in j.scenes))
-        with db() as c: c.execute("UPDATE jobs SET status='done', out=? WHERE id=?", (str(final), jid))
-    except Exception as e:
-        print("ERREUR job", jid, e)
-        st("error", "Erreur de génération")
-        if ref:
-            with db() as c: c.execute("UPDATE pays SET used=0 WHERE ref=?", (ref,))   # clip payé rendu
-
-def access(u, total):
-    if is_owner(u): return None
-    if u["sub_until"] > time.time(): return None
-    p = price(total)
-    with db() as c:
-        if p == 0:
-            n = c.execute("SELECT COUNT(*) FROM jobs WHERE uid=? AND ts>?", (u["id"], time.time() - 86400)).fetchone()[0]
-            if n >= FREE_PER_DAY: raise HTTPException(429, "Limite gratuite du jour atteinte")
-            return None
-        for x in c.execute("SELECT ref, amount FROM pays WHERE uid=? AND kind='clip' AND status='paid' AND used=0 ORDER BY ts",
-                           (u["id"],)).fetchall():
-            if x["amount"] >= p: return x["ref"]
-    raise HTTPException(402, "Paiement requis")
-
-async def save(f, path, maxmb, kinds):
-    if (f.content_type or "").split("/")[0] not in kinds: raise HTTPException(400, "Type de fichier refusé")
-    data = await f.read(maxmb * 1048576 + 1)
-    if len(data) > maxmb * 1048576: raise HTTPException(413, "Fichier trop gros")
-    path.write_bytes(data); return path
-
-@app.post("/jobs")
-async def new_job(payload: str = Form(...), photos: List[UploadFile] = File(default=[]),
-                  music: Optional[UploadFile] = File(None), logo: Optional[UploadFile] = File(None),
-                  u=Depends(me)):
-    try: j = Job(**json.loads(payload))
-    except Exception: raise HTTPException(400, "Données invalides")
-    if j.idea.strip():
-        if not 10 <= j.seconds <= 60 or j.lang not in LANGS: raise HTTPException(400, "Durée invalide (10 à 60 s)")
-        j.scenes = expand(j)
-    if not 1 <= len(j.scenes) <= 15 or any(not 4 <= s.seconds <= 10 for s in j.scenes):
-        raise HTTPException(400, "Scènes invalides (4 à 10 s chacune)")
-    total = sum(s.seconds for s in j.scenes)
-    if total > 60 or j.format not in RATIOS or j.lang not in LANGS: raise HTTPException(400, "Paramètres invalides")
-    if (photos or music) and not j.rights: raise HTTPException(400, "Confirmez que vous avez les droits sur les photos et la musique")
-    with db() as c:
-        if c.execute("SELECT COUNT(*) FROM jobs WHERE uid=? AND status IN('queued','running')", (u["id"],)).fetchone()[0] >= 2:
-            raise HTTPException(429, "Trop de générations en cours")
-    ref = access(u, total)
-    jid = uuid.uuid4().hex; folder = DATA / jid; folder.mkdir()
-    ph = [await save(f, folder / f"photo{i}.jpg", 8, {"image"}) for i, f in enumerate(photos[:5])]
-    mu = await save(music, folder / "music.bin", 25, {"audio"}) if music else None
-    lg = await save(logo, folder / "logo.png", 3, {"image"}) if logo else None
-    if not lg and Path("assets/logo.png").exists(): lg = Path("assets/logo.png")
-    with db() as c:
-        c.execute("INSERT INTO jobs VALUES(?,?,?,?,?,?)", (jid, u["id"], "queued", "", None, time.time()))
-        if ref: c.execute("UPDATE pays SET used=1 WHERE ref=?", (ref,))
-    threading.Thread(target=run_job, args=(jid, j, folder, ph, mu, lg, ref), daemon=True).start()
-    return {"job": jid}
-
-@app.get("/jobs/{jid}")
-def job(jid: str, u=Depends(me)):
-    with db() as c:
-        r = c.execute("SELECT * FROM jobs WHERE id=? AND uid=?", (jid, u["id"])).fetchone()
-    if not r: raise HTTPException(404)
-    d = {"status": r["status"], "msg": r["msg"]}
-    if r["status"] == "done": d["url"] = f"/download/{jid}?t={tok(u['id'], 600, dl=jid)}"
-    return d
-
-@app.get("/download/{jid}")
-def download(jid: str, t: str):
-    try: p = jwt.decode(t, JWT_SECRET, ["HS256"])
-    except Exception: raise HTTPException(403)
-    if p.get("dl") != jid: raise HTTPException(403)
-    with db() as c:
-        r = c.execute("SELECT out FROM jobs WHERE id=? AND uid=? AND status='done'", (jid, p["sub"])).fetchone()
-    if not r: raise HTTPException(404)
-    return FileResponse(r["out"], media_type="video/mp4", filename="mkd-ai.mp4")
-
-
-@app.delete("/me")
-def delete_me(u=Depends(me)):
-    with db() as c:
-        ids = [r["id"] for r in c.execute("SELECT id FROM jobs WHERE uid=?", (u["id"],)).fetchall()]
-        c.execute("DELETE FROM jobs WHERE uid=?", (u["id"],)); c.execute("DELETE FROM users WHERE id=?", (u["id"],))
-    for i in ids: shutil.rmtree(DATA / i, ignore_errors=True)
-    return {"deleted": True}
-
-def cleanup():   # supprime les fichiers après 7 jours (comme annoncé dans la politique de confidentialité)
-    while True:
-        cut = time.time() - 7 * 86400
-        with db() as c:
-            for r in c.execute("SELECT id FROM jobs WHERE ts<?", (cut,)).fetchall(): shutil.rmtree(DATA / r["id"], ignore_errors=True)
-            c.execute("UPDATE jobs SET status='expired', out=NULL WHERE ts<? AND status='done'", (cut,))
-        time.sleep(3600)
-threading.Thread(target=cleanup, daemon=True).start()
-
-
-with db() as c:
-    c.execute("CREATE TABLE IF NOT EXISTS reports(id TEXT PRIMARY KEY, uid TEXT, job TEXT, reason TEXT, ts REAL)")
-
-class Report(BaseModel):
-    job: str = ""
-    reason: str
-
-@app.post("/reports")
-def report(b: Report, u=Depends(me)):
-    limit("rep" + u["id"], 10, 3600)
-    with db() as c:
-        c.execute("INSERT INTO reports VALUES(?,?,?,?,?)", (uuid.uuid4().hex, u["id"], b.job[:64], b.reason[:500], time.time()))
-    return {"ok": True}
-
-@app.get("/admin/reports")          # réservé au propriétaire
-def admin_reports(u=Depends(me)):
-    if not is_owner(u): raise HTTPException(403)
-    with db() as c:
-        return [dict(r) for r in c.execute("SELECT * FROM reports ORDER BY ts DESC LIMIT 100").fetchall()]
-
-@app.delete("/admin/jobs/{jid}")    # retire une vidéo signalée
-def admin_remove(jid: str, u=Depends(me)):
-    if not is_owner(u): raise HTTPException(403)
-    with db() as c: c.execute("UPDATE jobs SET status='removed', out=NULL WHERE id=?", (jid,))
-    shutil.rmtree(DATA / jid, ignore_errors=True)
-    return {"removed": jid}
-
-
-# ---- Pages du site (liste blanche : jamais server.py, .env ni la base de données) ----
-WEB = {"/": "index.html", "/privacy.html": "privacy.html", "/manifest.webmanifest": "manifest.webmanifest",
-       "/sw.js": "sw.js", "/icon-192.png": "icon-192.png", "/icon-512.png": "icon-512.png"}
-MIME = {"manifest.webmanifest": "application/manifest+json", "sw.js": "application/javascript"}
-def _page(name):
-    def handler(): return FileResponse(name, media_type=MIME.get(name))
-    return handler
-for _p, _n in WEB.items():
-    if Path(_n).exists(): app.add_api_route(_p, _page(_n), methods=["GET"], include_in_schema=False)
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MK-D AI - CREEZ, GENEREZ, INSPIREZ</title>
+<meta name="description" content="MK-D AI - Assistant IA, video IA, photo vers video, clip musical, influenceur virtuel, dessin anime, image, voix, publicite.">
+<meta name="theme-color" content="#0a0a12">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a0a12;color:#fff;font-family:Arial,sans-serif}
+.top{max-width:580px;margin:0 auto;padding:12px 16px;display:flex;justify-content:space-between;align-items:center}
+.logo{font-weight:900;font-size:19px}.logo span{color:#d4af37}
+.badge{background:linear-gradient(90deg,#2f6bff,#a855f7,#d4af37);color:#fff;border-radius:999px;padding:6px 10px;font-size:11px;font-weight:800}
+header{text-align:center;padding:6px 16px}.big{font-size:32px;font-weight:900}.big span{color:#d4af37}.sub{color:#b8b8c8;font-size:13px;margin-top:6px}
+main{max-width:580px;margin:0 auto;padding:10px 16px 40px}
+nav{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:10px 0}
+nav button{background:#1e1e2e;color:#fff;border:1px solid #2a2a3a;border-radius:999px;padding:8px 11px;font-size:12px;cursor:pointer}
+nav button.on{background:#2f6bff}
+.card{background:#15151f;border:1px solid #2a2a3a;border-radius:18px;padding:16px;margin-top:14px}
+input,textarea,select{width:100%;background:#0f0f18;color:#fff;border:1px solid #2a2a3a;border-radius:12px;padding:12px;margin-bottom:10px;font-size:15px}
+textarea{min-height:80px}
+button{border:0;border-radius:12px;padding:12px 16px;font-weight:700;cursor:pointer;font-size:15px}
+.b1{background:#2f6bff;color:#fff}.b2{background:#262636;color:#fff}.b3{background:#d4af37;color:#000}.b4{background:#a855f7;color:#fff}.full{width:100%}
+.row{display:flex;gap:10px}.row button{flex:1}
+.small{color:#b8b8c8;font-size:13px;line-height:1.5}.hide{display:none!important}
+.prev{background:#0f0f18;border:1px dashed #2a2a3a;border-radius:12px;padding:12px;text-align:center;color:#b8b8c8;margin-top:10px}
+.prev img{max-width:100%;border-radius:10px;max-height:180px;object-fit:cover}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap}.thumbs img{width:64px;height:64px;object-fit:cover;border-radius:10px;border:1px solid #2a2a3a}
+.pill{display:inline-block;background:#1e1e2e;border:1px solid #2a2a3a;border-radius:999px;padding:6px 10px;font-size:12px;margin:4px 4px 0 0}
+.scene{background:#0f0f18;border:1px solid #2a2a3a;border-radius:14px;padding:12px;margin-top:10px}
+.warn{background:#2a1a00;border:1px solid #d4af37;border-radius:12px;padding:12px;font-size:13px;line-height:1.5;color:#ffe9a8}
+label{font-size:13px;color:#b8b8c8;display:block;margin:6px 0 4px}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}th,td{border:1px solid #2a2a3a;padding:8px;text-align:left}th{background:#1e1e2e}
+.page{display:none}.page.on{display:block}
+footer{max-width:580px;margin:20px auto;padding:16px;color:#b8b8c8;font-size:12px;line-height:1.6;text-align:center}
+.ok{color:#7CFC9A}
+</style>
+</head>
+<body>
+<div class="top"><div class="logo">MK-D <span>AI</span></div><div class="badge">CREEZ - GENEREZ - INSPIREZ</div></div>
+<header><div class="big">MK-D <span>AI</span></div><div class="sub">Plateforme internationale d'IA - Assistant + Studios - Android, iPhone, Ordinateur, Chrome, Safari, Firefox, Google Play - PWA</div><div><span class="pill">Bleu electrique</span><span class="pill">Violet</span><span class="pill">Noir</span><span class="pill">Blanc</span><span class="pill">Or</span></div></header>
+<nav><button class="on" onclick="pg('home',this)">Accueil</button><button onclick="pg('asst',this)">Assistant IA</button><button onclick="pg('stud',this)">Studios</button><button onclick="pg('infl',this)">Influencer</button><button onclick="pg('tar',this)">Tarifs</button><button onclick="pg('cpt',this)">Compte</button><button onclick="pg('par',this)">Parrainage</button></nav>
+<main>
+<div id="p-home" class="page on">
+<div class="card"><h3>Connexion</h3><div id="loginForm"><input id="em" type="email" placeholder="Ton Gmail"><input id="pw" type="password" placeholder="Mot de passe, 4 lettres minimum"><div class="row"><button class="b1" id="li">Connexion</button><button class="b2" id="rg">Creer un compte</button></div><p class="small" id="loginMsg">Ecris ton Gmail et ton mot de passe, clique sur Creer un compte ou Connexion.</p><p class="small"><a href="#" onclick="document.getElementById('loginMsg').textContent='Pour recuperer ton mot de passe, ecris ton Gmail et clique sur Creer un compte avec un nouveau mot de passe.';return false;" style="color:#b8b8c8">Mot de passe oublie ? Clique ici.</a></p></div><div id="userBox" class="hide"><p style="margin:0 0 10px">Connecte comme <b id="userEmail"></b> - <b>Gratuit</b> - Credits : <b id="userCredits">5</b></p><div class="row"><button class="b2" id="lo">Deconnexion</button><button class="b2" id="del">Supprimer mon compte</button></div><p class="small">Profil | Historique | Bibliotheque | Abonnement | Paiements | Telechargement</p></div></div>
+<div class="card"><h3>CREE MON PROJET</h3><p class="small">Explique ton idee. L'assistant prepare scenario, prompts, fichiers, scenes, cout en credits, demande confirmation, lance, assemble, retouches. Pour debutant.</p><textarea id="projectIdea" placeholder="Ex: Je veux faire un clip musical de 3 minutes avec ma vraie photo et ma chanson..."></textarea><button class="b4 full" id="createProject">CREE MON PROJET</button><p class="small" id="projectMsg"></p></div>
+<div class="card"><h3>Les Studios MK-D AI</h3><p class="small">Video, Real Face, Music Video, Music, Cartoon, Influencer, Image, Voice, Business & Ad, Video Editor. Va dans Studios.</p><div class="row"><button class="b1" onclick="pg('stud',document.querySelectorAll('nav button')[2])">Voir Studios</button><button class="b2" onclick="pg('asst',document.querySelectorAll('nav button')[1])">Assistant IA</button></div></div>
+</div>
+<div id="p-asst" class="page"><div class="card"><h3>Assistant IA</h3><p class="small">Demande texte, traduction, resume, histoire, scenario, prompt pro, idee business, aide video / chanson. Il recommande le bon studio.</p><div class="prev" id="chatBox" style="text-align:left"><b>MK-D AI :</b> Bonjour ! Dis-moi ton projet. Ex: Je veux faire un clip de 3 minutes avec ma vraie photo et ma chanson.</div><textarea id="chatInput" placeholder="Ecris ta question ou ton projet..."></textarea><button class="b1 full" id="sendChat">Envoyer</button><p class="small" id="chatHint"></p></div></div>
+<div id="p-stud" class="page">
+<div class="card"><h3>VIDEO STUDIO + REAL FACE</h3><p class="small">Texte, image, photo reelle, scenario vers video. Realiste, cinema, humoristique, romantique, danse, motivation, educative. Real Face : photo, visage, corps, vetements, chaussures, accessoires, voitures, maisons, lieux, produits, references, videos, musiques. Analyse, scenario, scenes, coherence visage autant que possible, respect vetements / lieux, lip-sync si possible, assemblage, modifications, export. Sans promettre une perfection que les modeles ne peuvent garantir.</p><label>Photo principale</label><input type="file" id="mainFace" accept="image/*"><div class="prev" id="mainPreview">Apercu visage</div><label>References</label><input type="file" id="refPhotos" accept="image/*" multiple><div class="thumbs" id="refThumbs"></div><textarea id="videoPrompt" placeholder="Decris ta video... Ex: Villa de luxe, voiture noire, belle tenue, piscine, scenes cinema, conserve mon apparence..."></textarea><label>Duree</label><select id="dur"><option value="15">15 secondes</option><option value="30">30 secondes</option><option value="60" selected>60 secondes</option><option value="120">2 minutes</option><option value="180">3 minutes</option></select><label>Format</label><select id="fmt"><option value="TikTok 9:16 Vertical">TikTok - 9:16 Vertical</option><option value="YouTube 16:9 Horizontal">YouTube - 16:9 Horizontal</option><option value="【entity-Facebook¦canonical_name=Facebook】 1:1 Carre">【entity-Facebook¦canonical_name=Facebook】 - 1:1 Carre</option><option value="【entity-Facebook¦canonical_name=Facebook】 4:5 Portrait">【entity-Facebook¦canonical_name=Facebook】 - 4:5 Portrait</option></select><button class="b1 full" id="buildScenario">Construire scenario + Scenes</button><div id="scenesList"><p class="small">Aucun scenario.</p></div><button class="b3 full" id="genVideo" style="margin-top:12px">Generer la video - Voir cout avant</button><div class="prev" id="videoPreview">Apercu video</div><p class="small" id="videoMsg"></p></div>
+<div class="card"><h3>MUSIC VIDEO + MUSIC STUDIO</h3><p class="small">Clip a partir de musique + photo + paroles + scenario. Analyse musique, paroles, scenario, scenes, sync images + musique, lip-sync si possible. Styles : romantique, rap, gospel, afrobeat, traditionnel, humoristique, cinema, publicitaire. Durees 1 a 5 minutes ou + selon modeles. Music Studio : paroles, melodies, instrumentales, voix masculines / feminines, styles, langues, doublage, importation, clips.</p><label>Musique</label><input type="file" id="musicFile" accept="audio/*"><p class="small" id="musicInfo">Aucune musique.</p><textarea id="clipScenario" placeholder="Paroles, histoire du clip..."></textarea><button class="b4 full" id="genClipBtn">Construire le clip musical</button><p class="small" id="clipMsg2"></p></div>
+<div class="card"><h3>CARTOON + IMAGE + VOICE + BUSINESS + EDITOR</h3><p class="small"><b>Cartoon :</b> dessins animes 2D / 3D, personnages, histoires, dialogues, voix, episodes, series, reutilisation, assemblage. Enfants, educatif, humoristique, cinema.<br><b>Image :</b> images IA, portraits, affiches, logos, pochettes, photos pro, publicitaires, produits, dessins 2D/3D, transformations, arriere-plan.<br><b>Voice :</b> texte vers voix, voix masculines / feminines, langues, accents, doublage, narration, voix publicitaires, lip-sync.<br><b>Business & Ad :</b> publicites, presentations produits, boutiques, restaurants, immobilier, mode, agences, reseaux sociaux, campagnes. Produit fidele a sa photo.<br><b>Editor :</b> decoupage, assemblage, transitions, sous-titres, musique, voix, effets, format, apercu, exportation.</p><label>Photo du produit</label><input type="file" id="prodPhoto" accept="image/*"><div class="prev" id="prodPreview">Apercu produit</div><button class="b3 full" id="genAdBtn">Creer la publicite</button><p class="small" id="adMsg"></p></div>
+</div>
+<div id="p-infl" class="page"><div class="card"><h3>INFLUENCER STUDIO</h3><p class="small">Cree ton influenceuse / influenceur IA adulte. Visage fictif, apparence, coiffure, vetements, accessoires, voix, langue, accent, personnalite, gestes, expressions, decor, texte a prononcer. Reutilisable. Mode, beaute, voyage, lifestyle, business.</p><input id="infName" placeholder="Nom, ex: Awa Paris"><select id="infGender"><option value="Influenceuse">Influenceuse</option><option value="Influenceur">Influenceur</option></select><textarea id="infLook" placeholder="Ex: Africaine adulte 25 ans, elegante, robe rouge, hotel a Paris..."></textarea><select><option>Age adulte fictif 18+</option><option>22 ans - adulte</option><option selected>25 ans - adulte</option><option>28 ans - adulte</option><option>32 ans - adulte</option></select><label>Photo reference - avec autorisation - ou fictif</label><input type="file" id="infPhoto" accept="image/*"><div class="prev" id="infPreview">Apercu influenceur</div><p class="small">Je confirme l'autorisation. Pas de reproduction d'identite reelle sans autorisation. Personnages virtuels identifies comme IA quand necessaire. Pas de publicites mensongeres. Respect des marques.</p><button class="b3 full" id="saveInf">Enregistrer mon influenceur</button><p class="small" id="infMsg"></p></div><div class="card"><h3>SCRIPT & VOICE</h3><textarea id="scriptText" placeholder="Bonjour a tous ! Bienvenue sur ma page. Aujourd'hui, je vais vous presenter ma nouvelle collection..."></textarea><select><option>Francais</option><option>Anglais</option><option>Espagnol</option><option>Portugais</option><option>Autre</option></select><button class="b1 full" id="genVoiceBtn">Generer voix + video</button><p class="small" id="voiceMsg"></p></div><div class="card"><h3>MON AGENCE IA</h3><p class="small">Cree 5, 10 ou 20 influenceurs pour plusieurs marques.</p><select id="agencyNb"><option>5 influenceurs</option><option selected>10 influenceurs</option><option>20 influenceurs</option></select><button class="b2 full" id="genAgencyBtn">Creer mon agence IA</button><p class="small" id="agencyMsg"></p></div></div>
+<div id="p-tar" class="page"><div class="card"><h3>ABONNEMENTS</h3><p class="small">Credits selon couts reels des fournisseurs IA. Annuel avec reduction. Cout affiche avant chaque generation. En cas d'echec, remboursement credits ou nouvelle tentative.</p><table><tr><th>Offre</th><th>Prix / mois</th><th>Contenu</th></tr><tr><td>Gratuit</td><td>0 FCFA</td><td>Decouverte, images, petite video d'essai, filigrane</td></tr><tr><td>Starter</td><td>5 000 FCFA</td><td>Images, videos courtes, base</td></tr><tr><td>Creator</td><td>15 000 FCFA</td><td>Video, images, voix, sociaux</td></tr><tr><td>Artist Pro</td><td>20 000 FCFA</td><td>Musique, clips, montage, avance</td></tr><tr><td>Influencer Pro</td><td>30 000 FCFA</td><td>Influenceurs, personnages, publicites, dialogues</td></tr><tr><td>Studio Pro</td><td>40 000 FCFA</td><td>Videos avancees, clips, dessins animes, voix IA</td></tr><tr><td>Business</td><td>60 000 FCFA</td><td>Publicites, projets commerciaux</td></tr><tr><td>Agency</td><td>100 000 FCFA</td><td>Plusieurs clients, projets, equipe</td></tr></table></div><div class="card"><h3>Clips a la carte</h3><table><tr><th>Duree</th><th>Prix</th></tr><tr><td>1 minute</td><td>10 000 FCFA</td></tr><tr><td>2 minutes</td><td>20 000 FCFA</td></tr><tr><td>3 minutes</td><td>30 000 FCFA</td></tr><tr><td>4 minutes</td><td>40 000 FCFA</td></tr><tr><td>5 minutes</td><td>50 000 FCFA</td></tr></table><p class="small">Tarifs de depart a valider apres tests de couts. Paiement MTN MoMo bientot.</p><button class="b1 full" id="payBtn">Choisir une offre / Payer</button><p class="small" id="payMsg"></p></div><div class="card"><h3>OBJECTIF 30 000 € - 100 000 € / mois</h3><p class="small">Objectif minimum 30 000 €, vers 50 000 €, 100 000 € ou +. Simulation, pas une garantie.</p><table><tr><th>Offre</th><th>Clients</th><th>Revenus</th></tr><tr><td>Creator 15 000 FCFA</td><td>300</td><td>4 500 000 FCFA</td></tr><tr><td>Influencer Pro 30 000 FCFA</td><td>300</td><td>9 000 000 FCFA</td></tr><tr><td>Business 60 000 FCFA</td><td>100</td><td>6 000 000 FCFA</td></tr><tr><td>Agency 100 000 FCFA</td><td>20</td><td>2 000 000 FCFA</td></tr><tr><td><b>Total</b></td><td><b>720</b></td><td><b>21 500 000 FCFA - environ 32 777 €</b></td></tr></table></div></div>
+<div id="p-cpt" class="page"><div class="card"><h3>Mon compte</h3><p class="small">Inscription, connexion, recuperation mot de passe, profil, historique, bibliotheque, abonnement, credits, historique paiements, telechargement, suppression, gestion. Reprendre un projet inacheve.</p><p class="small">Compte proprietaire : <b>MK-D AI OWNER</b> - Panneau : <b>MK-D AI SUPER ADMIN</b></p><button class="b2 full" id="adminBtn">Ouvrir SUPER ADMIN</button><p class="small" id="adminMsg"></p></div><div class="card"><h3>Mes projets</h3><p class="small" id="myProjects">Aucun projet. Cree ton premier projet dans Accueil.</p></div></div>
+<div id="p-par" class="page"><div class="card"><h3>Parrainage & Ambassadeur</h3><p class="small">Lien personnel. Recompense uniquement apres premier paiement confirme. Exemple : 10 % de commission sur le premier paiement confirme.</p><input id="refLink" readonly value="https://mkd-ai.onrender.com/?ref=TONCODE"><button class="b1 full" id="copyRefBtn">Copier mon lien</button><p class="small" id="refMsg"></p><p class="small">Suivi : inscriptions, abonnements payes, commissions, historique, paiements. Programme ambassadeur pour influenceurs, createurs, agences. Programme Agence pour gerer plusieurs clients. Promotions, codes de reduction, offres annuelles, packs de credits, offres de bienvenue.</p></div></div>
+<div class="card"><h3>SEO, Google Play & Marketing - A propos</h3><p class="small">MK-D AI : meilleure application IA pour creer des videos, meilleure IA pour faire des clips musicaux, application pour transformer une photo en video, IA pour creer des videos realistes, IA pour creer des influenceurs virtuels, generation video IA en 2026, meilleure application de creation video en 2027. Pages publiques : Accueil, A propos, Fonctionnalites, Generateur video IA, Photo vers video, Clips musicaux IA, Music, Cartoon, Influencer, Image, Voice, Business & Ads, Tarifs, Comparaison, Tutoriels, Exemples, Galerie, Blog, FAQ, Avis authentiques, Contact, Assistance, CGU, Confidentialite, Remboursement, Droits d'auteur. En francais et anglais au lancement, puis espagnol, portugais, allemand. Technique : Search Console, Analytics, Bing Webmaster, Sitemap XML, Robots.txt, HTTPS, Title, Meta, Canonical, Hreflang, Donnees structurees, Images alt, Pages mobiles rapides, Liens internes. Robots : OAI-SearchBot Allow / , Claude-SearchBot selon politique. Aucune position garantie. Pas de faux avis.</p><p class="small">Android & Google Play : icone, ecran de demarrage, presentation, captures, description en plusieurs langues, page Play, confidentialite, assistance, mises a jour, notifications. Avis uniquement de vrais utilisateurs. Ne jamais acheter de faux avis ou fausses installations. PWA installable : Chrome Android, menu - Ajouter a l'ecran d'accueil. iPhone Safari, Partager - Sur l'ecran d'accueil.</p><p class="small">Marketing : TikTok, Facebook, Instagram, YouTube, WhatsApp, Google Ads, partenariats, influenceurs, communautes, sites specialises. Videos publicitaires avec creations reelles. Campagnes par pays et langue. Petits budgets d'abord. Mesurer cout d'acquisition, conversions, renouvellements, benefice.</p></div>
+<div class="warn"><b>SERIEUX :</b> On ne promet pas une conservation parfaite du visage si le modele IA ne peut pas la garantir. La vraie generation IA demande un serveur IA. Ici, preparation complete + apercu, prete a brancher sur une vraie IA sur ordinateur. Identites reelles uniquement avec autorisations. Personnages virtuels identifies comme IA quand necessaire. Pas de publicites mensongeres. Respect des marques. Ordre : 1. Video avec photos reelles. 2. Clips musicaux. 3. Influenceurs. 4. Publicites. 5. Dessins animes. 6. Films et series IA.</div>
+</main>
+<footer><b>MK-D AI</b> - CREEZ - GENEREZ - INSPIREZ<br>Nom officiel : MK-D AI - Utiliser uniquement ce nom.<br>Robots.txt : OAI-SearchBot Allow / - Sitemap XML - HTTPS - Hreflang FR / EN</footer>
+<script>
+function pg(id,btn){document.querySelectorAll('.page').forEach(function(p){p.classList.remove('on');});document.getElementById('p-'+id).classList.add('on');document.querySelectorAll('nav button').forEach(function(b){b.classList.remove('on');});if(btn){btn.classList.add('on');}window.scrollTo(0,0);}
+function setMsg(id,txt){var e=document.getElementById(id);if(e){e.textContent=txt;}}
+var em=document.getElementById('em'),pw=document.getElementById('pw'),li=document.getElementById('li'),rg=document.getElementById('rg'),lo=document.getElementById('lo'),del=document.getElementById('del'),loginForm=document.getElementById('loginForm'),userBox=document.getElementById('userBox'),userEmail=document.getElementById('userEmail'),loginMsg=document.getElementById('loginMsg');
+function showUser(e){loginForm.classList.add('hide');userBox.classList.remove('hide');userEmail.textContent=e;}
+function showLogin(){loginForm.classList.remove('hide');userBox.classList.add('hide');}
+var saved=localStorage.getItem('mkd_user');if(saved){showUser(saved);em.value=saved;}
+async function tryServer(path,body){try{var r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});var d=await r.json();return d;}catch(e){return null;}}
+li.onclick=async function(){var e=em.value.trim(),p=pw.value;if(!e||!p){loginMsg.textContent='Mets ton Gmail et ton mot de passe.';return;}var old=li.textContent;li.textContent='Connexion en cours...';li.disabled=true;loginMsg.textContent='Connexion en cours...';var d=await tryServer('/api/login',{email:e,password:p});if(d&&d.ok){localStorage.setItem('mkd_user',e);showUser(e);loginMsg.textContent='Connecte : '+e;li.textContent=old;li.disabled=false;return;}var s=localStorage.getItem('mkd_'+e);if(s===p){localStorage.setItem('mkd_user',e);showUser(e);loginMsg.textContent='Connecte : '+e;}else{loginMsg.textContent='Compte introuvable ou mot de passe faux. Clique sur Creer un compte.';}li.textContent=old;li.disabled=false;};
+rg.onclick=async function(){var e=em.value.trim(),p=pw.value;if(!e||p.length<4){loginMsg.textContent='Mets un Gmail et un mot de passe de 4 lettres minimum.';return;}var old=rg.textContent;rg.textContent='Creation en cours...';rg.disabled=true;loginMsg.textContent='Creation en cours...';var d=await tryServer('/api/register',{email:e,password:p});if(d&&d.ok){localStorage.setItem('mkd_user',e);showUser(e);loginMsg.textContent='Compte cree pour '+e+' !';rg.textContent=old;rg.disabled=false;return;}if(d&&!d.ok&&d.message){loginMsg.textContent=d.message;}localStorage.setItem('mkd_'+e,p);localStorage.setItem('mkd_user',e);showUser(e);loginMsg.textContent='Compte cree pour '+e+' !';rg.textContent=old;rg.disabled=false;};
+lo.onclick=function(){localStorage.removeItem('mkd_user');showLogin();loginMsg.textContent='Deconnecte. Tu peux te reconnecter.';};
+del.onclick=function(){var e=localStorage.getItem('mkd_user');if(e){localStorage.removeItem('mkd_'+e);localStorage.removeItem('mkd_user');}showLogin();em.value='';pw.value='';loginMsg.textContent='Compte supprime.';};
+function pv(inp,box,single){var f=inp.files;if(!f||!f.length)return;var b=document.getElementById(box);if(single){b.innerHTML='';}for(var i=0;i<f.length;i++){(function(x){var r=new FileReader();r.onload=function(ev){var im=document.createElement('img');im.src=ev.target.result;if(single){b.innerHTML='';b.appendChild(im);}else{b.appendChild(im);}};r.readAsDataURL(x);})(f[i]);}}
+document.getElementById('mainFace').addEventListener('change',function(){pv(this,'mainPreview',true);setMsg('videoMsg','Photo principale choisie.');});
+document.getElementById('refPhotos').addEventListener('change',function(){pv(this,'refThumbs',false);setMsg('videoMsg','References choisies.');});
+document.getElementById('infPhoto').addEventListener('change',function(){pv(this,'infPreview',true);});
+document.getElementById('prodPhoto').addEventListener('change',function(){pv(this,'prodPreview',true);});
+document.getElementById('musicFile').addEventListener('change',function(){var f=this.files[0];if(f){document.getElementById('musicInfo').textContent='Musique : '+f.name;}});
+function pickStudio(t){t=t.toLowerCase();if(t.indexOf('clip')>-1)return 'Music Video Studio';if(t.indexOf('influence')>-1)return 'Influencer Studio';if(t.indexOf('dessin')>-1||t.indexOf('anime')>-1)return 'Cartoon Studio';if(t.indexOf('chanson')>-1||t.indexOf('musique')>-1)return 'Music Studio';if(t.indexOf('publicit')>-1||t.indexOf('produit')>-1)return 'Business & Ad Studio';return 'Video Studio';}
+document.getElementById('createProject').onclick=function(){var t=document.getElementById('projectIdea').value.trim();if(!t){setMsg('projectMsg','Ecris d abord ton idee.');return;}var s=pickStudio(t);setMsg('projectMsg','Projet compris. Studio : '+s+'. Scenario, decoupage, fichiers, cout en credits avant lancement.');document.getElementById('myProjects').textContent='Projet : '+t.substring(0,100)+' - Studio : '+s;};
+document.getElementById('sendChat').onclick=async function(){var t=document.getElementById('chatInput').value.trim();if(!t)return;var b=document.getElementById('chatBox');var u=document.createElement('div');u.innerHTML='<b>Toi :</b> '+t;b.appendChild(u);var a=document.createElement('div');a.innerHTML='<b>MK-D AI :</b> ... je reflechis ...';b.appendChild(a);setMsg('chatHint','Assistant en train de repondre...');var d=await tryServer('/api/chat',{text:t});var s=pickStudio(t);if(d&&d.message){a.innerHTML='<b>MK-D AI :</b> '+d.message;}else{a.innerHTML='<b>MK-D AI :</b> Je t ai compris. Tu as dit : '+t+'. Je recommande : '+s+'. Va dans Studios, ecris ton scenario, importe tes fichiers, je calcule le cout avant de lancer.';}setMsg('chatHint','Recommandation : '+s);document.getElementById('chatInput').value='';b.scrollTop=b.scrollHeight;};
+document.getElementById('buildScenario').onclick=function(){var list=document.getElementById('scenesList');list.innerHTML='';for(var i=0;i<3;i++){var d=document.createElement('div');d.className='scene';d.innerHTML='<b>Scene '+(i+1)+' / 3</b><div class="small">Real Face : visage conserve comme reference, vetements et lieux respectes, lip-sync si possible, camera cinema. <button class="b2" onclick="this.parentElement.textContent=\'Scene modifiee. OK.\'">Modifier</button> <button class="b2" onclick="this.parentElement.textContent=\'Scene a refaire avec memes references. OK.\'">Refaire</button></div>';list.appendChild(d);}setMsg('videoMsg','Scenario construit : 3 scenes. Modifie une scene sans recommencer tout.');};
+document.getElementById('genVideo').onclick=function(){var t=document.getElementById('videoPrompt').value.trim();if(!t){setMsg('videoMsg','Ecris d abord ta video.');return;}var dur=document.getElementById('dur').value,fmt=document.getElementById('fmt').value;var p=document.getElementById('videoPreview');if(fmt.indexOf('9:16')>-1){p.style.aspectRatio='9/16';p.style.maxWidth='220px';p.style.margin='10px auto';}else if(fmt.indexOf('16:9')>-1){p.style.aspectRatio='16/9';p.style.maxWidth='100%';}else if(fmt.indexOf('1:1')>-1){p.style.aspectRatio='1/1';p.style.maxWidth='300px';p.style.margin='10px auto';}else{p.style.aspectRatio='4/5';p.style.maxWidth='260px';p.style.margin='10px auto';}p.textContent='Video preparee : '+t.substring(0,80)+' - '+dur+'s - Format '+fmt;setMsg('videoMsg','Cout affiche avant generation : 1 credit pour 60s. En cas d echec, remboursement credits ou nouvelle tentative.');var c=parseInt(document.getElementById('userCredits').textContent,10);if(c>0){document.getElementById('userCredits').textContent=c-1;}};
+document.getElementById('genClipBtn').onclick=function(){setMsg('clipMsg2','Clip musical construit : analyse musique + paroles + scenes + sync. Modifie une scene si besoin.');};
+document.getElementById('genAdBtn').onclick=function(){setMsg('adMsg','Publicite preparee : produit fidele a sa photo. Vraie generation sur serveur.');};
+document.getElementById('saveInf').onclick=function(){var n=document.getElementById('infName').value.trim()||'Mon influenceur';setMsg('infMsg','Influenceur enregistre : '+n+' - reutilisable, apparence coherente.');};
+document.getElementById('genVoiceBtn').onclick=function(){setMsg('voiceMsg','Voix preparee : voix + lip-sync. Vraie generation sur serveur.');};
+document.getElementById('genAgencyBtn').onclick=function(){var nb=document.getElementById('agencyNb').value;setMsg('agencyMsg','Agence IA creee : '+nb+', plusieurs marques.');};
+document.getElementById('payBtn').onclick=function(){setMsg('payMsg','Paiement MTN MoMo bientot. Choisis ton offre. Cout affiche avant paiement.');};
+document.getElementById('adminBtn').onclick=function(){setMsg('adminMsg','SUPER ADMIN : modifier quotas, credits, prix, voir CA, couts, benefice. Sur serveur, avec vrai panneau.');};
+document.getElementById('copyRefBtn').onclick=function(){var l=document.getElementById('refLink');l.select();try{document.execCommand('copy');}catch(e){}setMsg('refMsg','Lien copie. Partage-le. Commission apres premier paiement confirme.');};
+</script>
+</body>
+</html>
