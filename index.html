@@ -3,46 +3,150 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>MK-D AI - CREEZ GENEREZ INSPIREZ</title>
+<title>MK-D AI - CREEZ, GENEREZ, INSPIREZ</title>
+<meta name="description" content="MK-D AI : creez des videos et des images par IA, discutez avec l'assistant IA. Simple et rapide.">
+<meta name="theme-color" content="#0a0a12">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png">
 <style>
-body{margin:0;background:#0a0a12;color:#fff;font-family:Arial}
-.top{padding:12px;text-align:center}
-.big{font-size:32px;font-weight:900}.big span{color:#d4af37}
-nav{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;padding:10px}
-nav button{background:#1e1e2e;color:#fff;border:1px solid #2a2a3a;border-radius:999px;padding:8px 11px;cursor:pointer}
+*{box-sizing:border-box}body{margin:0;background:#0a0a12;color:#fff;font-family:Arial,sans-serif}
+.top{max-width:580px;margin:0 auto;padding:12px 16px;display:flex;justify-content:space-between;align-items:center}
+.logo{font-weight:900;font-size:19px}.logo span{color:#d4af37}
+.badge{background:linear-gradient(90deg,#2f6bff,#a855f7,#d4af37);color:#fff;border-radius:999px;padding:6px 10px;font-size:11px;font-weight:800}
+header{text-align:center;padding:6px 16px}.big{font-size:32px;font-weight:900}.big span{color:#d4af37}.sub{color:#b8b8c8;font-size:13px;margin-top:6px}
+main{max-width:580px;margin:0 auto;padding:10px 16px 90px}
+nav{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:10px 0}
+nav button{background:#1e1e2e;color:#fff;border:1px solid #2a2a3a;border-radius:999px;padding:8px 11px;font-size:12px;cursor:pointer}
 nav button.on{background:#2f6bff}
-.card{background:#15151f;border:1px solid #2a2a3a;border-radius:18px;padding:16px;margin:14px}
-input,textarea,select{width:100%;background:#0f0f18;color:#fff;border:1px solid #2a2a3a;border-radius:12px;padding:12px;margin-bottom:10px}
-button{border:0;border-radius:12px;padding:12px 16px;font-weight:700;cursor:pointer}
-.b1{background:#2f6bff;color:#fff}.b2{background:#262636;color:#fff}.b3{background:#d4af37;color:#000}
+.card{background:#15151f;border:1px solid #2a2a3a;border-radius:18px;padding:16px;margin-top:14px}
+input,textarea,select{width:100%;background:#0f0f18;color:#fff;border:1px solid #2a2a3a;border-radius:12px;padding:12px;margin-bottom:10px;font-size:15px}
+input[type=checkbox]{width:auto;margin:0 8px 0 0}
+textarea{min-height:80px}
+button{border:0;border-radius:12px;padding:12px 16px;font-weight:700;cursor:pointer;font-size:15px}
+button:disabled{opacity:.5}
+.b1{background:#2f6bff;color:#fff}.b2{background:#262636;color:#fff}.b3{background:#d4af37;color:#000}.b4{background:#a855f7;color:#fff}.full{width:100%}
+.row{display:flex;gap:10px}.row button,.row div{flex:1}
+.small{color:#b8b8c8;font-size:13px;line-height:1.5}.hide{display:none!important}
+.prev{background:#0f0f18;border:1px dashed #2a2a3a;border-radius:12px;padding:12px;text-align:center;color:#b8b8c8;margin-top:10px;overflow:hidden}
+.prev img,.prev video{max-width:100%;border-radius:10px;max-height:340px}
+.scene{background:#0f0f18;border:1px solid #2a2a3a;border-radius:14px;padding:12px;margin-top:10px;font-size:13px}
+.warn{background:#2a1a00;border:1px solid #d4af37;border-radius:12px;padding:12px;font-size:13px;line-height:1.5;color:#ffe9a8;margin-top:14px}
+label{font-size:13px;color:#b8b8c8;display:block;margin:6px 0 4px}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}th,td{border:1px solid #2a2a3a;padding:8px;text-align:left}th{background:#1e1e2e}
 .page{display:none}.page.on{display:block}
-.prev{background:#0f0f18;border:1px dashed #2a2a3a;border-radius:12px;padding:12px;text-align:center;margin-top:10px}
-.prev img{max-width:100%;border-radius:10px}
+footer{max-width:580px;margin:20px auto;padding:16px;color:#b8b8c8;font-size:12px;line-height:1.6;text-align:center}footer a{color:#d4af37}
+.fab{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#fff;color:#000;border-radius:999px;padding:14px 22px;font-weight:900;z-index:99;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.chip{display:inline-block;background:#1e1e2e;border:1px solid #2a2a3a;border-radius:999px;padding:8px 12px;font-size:13px;margin:4px;cursor:pointer}
+.chip.on{background:#fff;color:#000}
+.bar{height:8px;background:#262636;border-radius:999px;overflow:hidden;margin-top:10px}
+.bar div{height:100%;width:0%;background:linear-gradient(90deg,#2f6bff,#a855f7,#d4af37);transition:width .4s}
+.soon{display:inline-block;background:#2a1a00;color:#ffe9a8;border-radius:999px;padding:3px 9px;font-size:11px;margin-left:6px}
+.me{background:#1e1e2e;border-radius:12px;padding:8px 10px;margin-top:8px;font-size:14px;white-space:pre-wrap}.ai{background:#0f0f18;border:1px solid #2a2a3a;border-radius:12px;padding:8px 10px;margin-top:8px;font-size:14px;white-space:pre-wrap}
 </style>
 </head>
 <body>
-<div class="top"><div class="big">MK-D <span>AI</span></div><div>CREEZ - GENEREZ - INSPIREZ</div><div>Plateforme simple et rapide - telephone, ordinateur, navigateur</div></div>
-<nav><button class="on" onclick="pg('home',this)">Accueil</button><button onclick="pg('asst',this)">Assistant IA</button><button onclick="pg('stud',this)">Studios</button><button onclick="pg('infl',this)">Influencer</button><button onclick="pg('tar',this)">Tarifs</button><button onclick="pg('cpt',this)">Compte</button><button onclick="pg('par',this)">Parrainage</button><button onclick="pg('new',this)" style="background:#fff;color:#000">+ Nouveau projet</button></nav>
-<div id="p-home" class="page on"><div class="card"><h3>Connexion</h3><input id="em" placeholder="Ton mail"><input id="pw" type="password" placeholder="Mot de passe"><div style="display:flex;gap:10px"><button class="b1" id="li" style="flex:1">Connexion</button><button class="b2" id="rg" style="flex:1">Creer un compte</button></div><p id="loginMsg">Ecris ton mail et ton mot de passe.</p></div><div class="card"><h3>Mes projets</h3><p id="myProjects">Aucun projet. Clique sur + Nouveau projet.</p><button class="b1" onclick="pg('new',document.querySelectorAll('nav button')[7])" style="width:100%">+ Nouveau projet</button></div></div>
-<div id="p-new" class="page"><div class="card"><h3>Commence a creer</h3><p>Mets ta photo, ecris ce que tu veux, choisis format et duree, clique sur Generer.</p><input type="file" id="newPhoto" accept="image/*"><div class="prev" id="newPreview">Apercu photo</div><textarea id="newPrompt" placeholder="Ex: Publicite villa, voiture noire, belle tenue, piscine, conserve mon apparence..."></textarea><select id="newFmt"><option value="9:16">9:16 Vertical</option><option value="16:9" selected>16:9 Horizontal</option><option value="1:1">1:1 Carre</option><option value="4:5">4:5 Portrait</option></select><select id="newDur"><option>8 secondes</option><option>10 secondes</option><option>30 secondes</option><option selected>60 secondes</option></select><button class="b3" id="newGen" style="width:100%">Generer</button><p id="newMsg"></p><div class="prev" id="newVideoPreview">Apercu video</div></div></div>
-<div id="p-asst" class="page"><div class="card"><h3>Assistant IA - Reel</h3><div class="prev" id="chatBox" style="text-align:left"><b>MK-D AI :</b> Bonjour ! Dis-moi ton projet.</div><textarea id="chatInput" placeholder="Ecris ton projet..."></textarea><button class="b1" id="sendChat" style="width:100%">Envoyer</button><p id="chatHint"></p></div></div>
-<div id="p-stud" class="page"><div class="card"><h3>Studios</h3><p>Video, Real Face, Music Video, Music, Cartoon, Image, Voice, Business, Editor.</p><p><b>PRENDRE MA PHOTO - CLIQUE ICI</b></p><input type="file" id="mainFace" accept="image/*"><div class="prev" id="mainPreview">Apercu visage</div><textarea id="videoPrompt" placeholder="Decris ta video..."></textarea><button class="b1" id="genVideo" style="width:100%">Generer la video</button><p id="videoMsg"></p></div></div>
-<div id="p-infl" class="page"><div class="card"><h3>Influencer Studio</h3><input id="infName" placeholder="Nom, ex: Awa"><textarea id="infLook" placeholder="Ex: Adulte 25 ans, elegante, robe rouge..."></textarea><button class="b3" id="saveInf" style="width:100%">Enregistrer mon influenceur</button><p id="infMsg"></p></div></div>
-<div id="p-tar" class="page"><div class="card"><h3>Tarifs</h3><p>Gratuit 0 - Starter 5000 - Creator 15000 - Artist Pro 20000 - Influencer Pro 30000 - Studio Pro 40000 - Business 60000 - Agency 100000</p><p>Clips : 1 min 10000, 2 min 20000, 3 min 30000, 4 min 40000, 5 min 50000</p></div></div>
-<div id="p-cpt" class="page"><div class="card"><h3>Mon compte</h3><p>Compte proprietaire : MK-D AI OWNER - Panneau : MK-D AI SUPER ADMIN</p></div></div>
-<div id="p-par" class="page"><div class="card"><h3>Parrainage</h3><input readonly value="https://mkd-ai.onrender.com/?ref=TONCODE"><button class="b1" id="copyRefBtn" style="width:100%">Copier mon lien</button><p id="refMsg"></p></div></div>
+<div class="top"><div class="logo">MK-D <span>AI</span></div><div class="badge">CREEZ - GENEREZ - INSPIREZ</div></div>
+<header><div class="big">MK-D <span>AI</span></div><div class="sub">Videos et images par IA - Assistant IA - Android, iPhone, ordinateur - installable</div></header>
+<nav id="nav"><button data-p="home" class="on" onclick="pg('home')">Accueil</button><button data-p="asst" onclick="pg('asst')">Assistant IA</button><button data-p="stud" onclick="pg('stud')">Studios</button><button data-p="infl" onclick="pg('infl')">Influencer</button><button data-p="tar" onclick="pg('tar')">Tarifs</button><button data-p="cpt" onclick="pg('cpt')">Compte</button><button data-p="par" onclick="pg('par')">Parrainage</button><button data-p="new" onclick="pg('new')" style="background:#fff;color:#000">+ Nouveau projet</button></nav>
+<main>
+
+<div id="p-home" class="page on">
+<div class="card"><h3>Connexion</h3>
+<div id="loginForm"><input id="em" type="email" autocomplete="email" placeholder="Ton email"><input id="pw" type="password" autocomplete="current-password" placeholder="Mot de passe (8 caracteres minimum)">
+<div class="row"><button class="b1" id="li">Connexion</button><button class="b2" id="rg">Creer un compte</button></div>
+<p class="small"><a href="#" id="fgLink" style="color:#d4af37">Mot de passe oublie ?</a></p>
+<div id="fgBox" class="hide"><input id="fgEm" type="email" placeholder="Ton email"><button class="b2 full" id="fgBtn">Recevoir un lien par email</button></div></div>
+<div id="userBox" class="hide"><p style="margin:0 0 6px">Connecte : <b id="userEmail"></b></p><p class="small" id="plan"></p><button class="b2 full" id="lo">Deconnexion</button></div>
+<p class="small" id="loginMsg"></p></div>
+<div class="card hide" id="resetBox"><h3>Nouveau mot de passe</h3><input id="rsPw" type="password" placeholder="Nouveau mot de passe (8 caracteres minimum)"><button class="b1 full" id="rsBtn">Enregistrer</button><p class="small" id="rsMsg"></p></div>
+<div class="card"><h3>Mes projets</h3><div id="myList" class="small">Connecte-toi pour retrouver tes creations.</div><button class="b1 full" style="margin-top:10px" onclick="pg('new')">+ Nouveau projet</button></div>
+<div class="card"><h3>CREE MON PROJET</h3><p class="small">Explique ton idee : l'assistant IA te prepare un plan (scenes, studio, duree), puis tu lances la creation.</p><textarea id="projectIdea" placeholder="Ex: Un clip de 30 secondes avec ma photo et ma chanson..."></textarea><button class="b4 full" id="createProject">CREE MON PROJET</button><div id="projectMsg" class="ai hide"></div></div>
+</div>
+
+<div id="p-new" class="page"><div class="card" style="border:2px solid #fff"><h3>Nouveau projet</h3>
+<p style="font-weight:800">Que voulez-vous creer ?</p>
+<div id="chips"><span class="chip on" data-t="video">🎬 Video</span><span class="chip" data-t="image">🖼️ Image</span><span class="chip" data-t="music">🎵 Clip musical</span><span class="chip" data-t="pub">📣 Publicite</span></div>
+<div id="photoBox"><label>📷 Photo (facultatif) : visage, produit, lieu</label><input type="file" id="newPhoto" accept="image/*"><div class="prev" id="newPreview">Aucune photo</div></div>
+<div id="musicBox" class="hide"><label>🎵 Ta musique</label><input type="file" id="newMusic" accept="audio/*"></div>
+<textarea id="newPrompt" placeholder="Decris ta video ou ton image..."></textarea>
+<textarea id="newVoice" style="min-height:56px" placeholder="Texte a prononcer (facultatif)..."></textarea>
+<div id="vidOpts"><div class="row"><div><label>Format</label><select id="newFmt"><option value="9:16">9:16 - TikTok</option><option value="16:9" selected>16:9 - YouTube</option><option value="1:1">1:1 - Carre</option><option value="4:5">4:5 - Facebook</option></select></div><div><label>Duree</label><select id="newDur"><option value="10">10 s</option><option value="20" selected>20 s</option><option value="30">30 s</option><option value="40">40 s</option><option value="60">60 s</option></select></div></div>
+<label><input type="checkbox" id="newRights">Je confirme avoir le droit d'utiliser ma photo et ma musique, et l'accord des personnes montrees.</label></div>
+<p class="small">Gratuit : videos jusqu'a 20 s (3 par jour) et 3 images par jour. Au-dela : abonnement ou paiement (page Tarifs).</p>
+<button class="b3 full" id="newGen">Generer</button>
+<div class="bar"><div id="newBar"></div></div><p class="small" id="newMsg"></p>
+<div class="prev" id="newResult">Le resultat s'affichera ici.</div>
+</div></div>
+
+<div id="p-asst" class="page"><div class="card"><h3>Assistant IA</h3><p class="small">Pose une question : texte, scenario, prompt, idee, traduction, aide pour tes videos.</p>
+<div id="chatBox" style="max-height:340px;overflow:auto"><div class="ai">MK-D AI : Bonjour ! Dis-moi ton projet.</div></div>
+<textarea id="chatInput" style="margin-top:10px" placeholder="Ecris ta question..."></textarea><button class="b1 full" id="sendChat">Envoyer</button><p class="small" id="chatHint"></p></div></div>
+
+<div id="p-stud" class="page">
+<div class="card"><h3>Video Studio</h3><p class="small">Texte ou photo vers video, formats YouTube / TikTok / Facebook / Instagram, jusqu'a 60 s.</p><button class="b1 full" onclick="go('video')">Ouvrir</button></div>
+<div class="card"><h3>Real Face</h3><p class="small">Mets ta photo : la video part de ton image pour garder ton apparence. Le resultat peut varier selon le modele IA.</p><button class="b1 full" onclick="go('video','Conserve mon apparence. ')">Ouvrir</button></div>
+<div class="card"><h3>Music Video</h3><p class="small">Ta musique + ta photo + ton idee = un clip.</p><button class="b4 full" onclick="go('music')">Ouvrir</button></div>
+<div class="card"><h3>Image Studio</h3><p class="small">Images IA : portraits, affiches, logos, produits.</p><button class="b1 full" onclick="go('image')">Ouvrir</button></div>
+<div class="card"><h3>Business &amp; Ad</h3><p class="small">Publicites pour produits, boutiques, restaurants, reseaux sociaux.</p><button class="b3 full" onclick="go('pub')">Ouvrir</button></div>
+<div class="card"><h3>Cartoon, Voice, Editor <span class="soon">bientot</span></h3><p class="small">Dessins animes, voix IA et montage ne sont pas encore disponibles.</p></div>
+</div>
+
+<div id="p-infl" class="page"><div class="card"><h3>Influencer Studio <span class="soon">bientot</span></h3><p class="small">Creation d'influenceurs IA adultes et fictifs, reutilisables, avec voix et personnalite. Pas encore disponible. Regles prevues : identites reelles uniquement avec autorisation, personnages IA identifies comme tels, pas de publicite mensongere, respect des marques.</p></div></div>
+
+<div id="p-tar" class="page">
+<div class="card"><h3>Payer avec MTN MoMo</h3><p class="small">Tu recevras une demande de validation sur ton telephone MTN.</p>
+<select id="payOpt"><option value="sub:1">Abonnement 1 mois - 40 000 FCFA</option><option value="sub:2">Abonnement 2 mois - 75 000 FCFA</option><option value="sub:3">Abonnement 3 mois - 90 000 FCFA</option><option value="clip:30">Un clip de 30 s - 8 000 FCFA</option><option value="clip:40">Un clip de 40 s - 12 000 FCFA</option><option value="clip:60">Un clip de 60 s - 20 000 FCFA</option></select>
+<input id="tel" type="tel" inputmode="tel" placeholder="Numero MTN (ex: 229...)"><button class="b1 full" id="payBtn">Payer</button><p class="small" id="payMsg"></p></div>
+<div class="card"><h3>Gratuit</h3><p class="small">Videos jusqu'a 20 s (3 par jour) et 3 images par jour. L'abonnement donne acces a tout : videos jusqu'a 60 s, clips musicaux, images.</p></div>
+<div class="card"><h3>Offres prevues <span class="soon">bientot</span></h3><table><tr><th>Offre</th><th>Prix / mois</th></tr><tr><td>Starter</td><td>5 000 FCFA</td></tr><tr><td>Creator</td><td>15 000 FCFA</td></tr><tr><td>Artist Pro</td><td>20 000 FCFA</td></tr><tr><td>Influencer Pro</td><td>30 000 FCFA</td></tr><tr><td>Studio Pro</td><td>40 000 FCFA</td></tr><tr><td>Business</td><td>60 000 FCFA</td></tr><tr><td>Agency</td><td>100 000 FCFA</td></tr></table><p class="small">Ces offres ne sont pas encore actives.</p></div></div>
+
+<div id="p-cpt" class="page"><div class="card"><h3>Mon compte</h3><p class="small" id="acct">Connecte-toi sur la page Accueil.</p>
+<div id="ownBox"><input id="oc" type="password" autocomplete="off" placeholder="Code proprietaire"><button class="b2 full" id="ob">Debloquer le mode proprietaire</button></div>
+<div id="adminBox" class="hide"><button class="b3 full" id="adminBtn">Statistiques (admin)</button><button class="b2 full" id="aiTest" style="margin-top:8px">Tester l'IA</button><button class="b2 full" id="stBtn" style="margin-top:8px">Etat du serveur</button><div id="adminOut" class="ai hide"></div></div>
+<p class="small" id="acctMsg"></p></div>
+<div class="card"><h3>Mes creations</h3><div id="myList2" class="small"></div></div>
+<div class="card"><h3>Signaler un contenu / Supprimer</h3><button class="b2 full" id="rp">⚑ Signaler un contenu</button><button class="b2 full" id="del" style="margin-top:8px">Supprimer mon compte</button></div></div>
+
+<div id="p-par" class="page"><div class="card"><h3>Parrainage</h3><p class="small">Partage ton lien. Tu recois 10 % du premier paiement confirme de chaque personne parrainee. Le versement des commissions se fait manuellement.</p>
+<input id="refLink" readonly placeholder="Connecte-toi pour voir ton lien"><button class="b1 full" id="copyRefBtn">Copier mon lien</button><p class="small" id="refMsg"></p></div></div>
+
+<div class="warn"><b>Bon a savoir :</b> les videos et images sont crees par une IA, le resultat peut varier. N'utilise que des photos et musiques dont tu as les droits, avec l'accord des personnes montrees. Imiter quelqu'un pour le tromper est interdit.</div>
+</main>
+<button class="fab" onclick="pg('new')">+ Nouveau projet</button>
+<footer><b>MK-D AI</b> - CREEZ - GENEREZ - INSPIREZ<br><a href="privacy.html">Confidentialite / Privacy</a> - <a href="#" id="inst">Installer l'app</a> - <a href="classic">Version classique</a></footer>
+
 <script>
-function pg(id,btn){document.querySelectorAll('.page').forEach(function(p){p.classList.remove('on')});var el=document.getElementById('p-'+id);if(el)el.classList.add('on');document.querySelectorAll('nav button').forEach(function(b){b.classList.remove('on')});if(btn)btn.classList.add('on');window.scrollTo(0,0)}
-function setMsg(id,t){var e=document.getElementById(id);if(e)e.textContent=t}
-document.getElementById('li').onclick=function(){var e=document.getElementById('em').value;if(e){localStorage.setItem('mkd_user',e);setMsg('loginMsg','Connecte : '+e)}else setMsg('loginMsg','Mets ton mail')};
-document.getElementById('rg').onclick=function(){var e=document.getElementById('em').value;if(e){localStorage.setItem('mkd_user',e);setMsg('loginMsg','Compte cree pour '+e)}else setMsg('loginMsg','Mets ton mail')};
-document.getElementById('newPhoto').addEventListener('change',function(){var f=this.files[0];if(!f)return;var r=new FileReader();r.onload=function(ev){var b=document.getElementById('newPreview');b.innerHTML='';var im=document.createElement('img');im.src=ev.target.result;b.appendChild(im)};r.readAsDataURL(f)});
-document.getElementById('mainFace').addEventListener('change',function(){var f=this.files[0];if(!f)return;var r=new FileReader();r.onload=function(ev){var b=document.getElementById('mainPreview');b.innerHTML='';var im=document.createElement('img');im.src=ev.target.result;b.appendChild(im)};r.readAsDataURL(f)});
-document.getElementById('newGen').onclick=function(){var t=document.getElementById('newPrompt').value;if(!t){setMsg('newMsg','Ecris ta video');return}setMsg('newMsg','Generation en cours...');setTimeout(function(){document.getElementById('newVideoPreview').innerHTML='Video preparee : '+t.substring(0,80);setMsg('newMsg','Termine ! Ta video preparee est la.');document.getElementById('myProjects').textContent='Projet : '+t.substring(0,80)},800)};
-document.getElementById('genVideo').onclick=function(){setMsg('videoMsg','Video preparee. Cout affiche avant : 1 credit pour 60s.')};
-document.getElementById('saveInf').onclick=function(){setMsg('infMsg','Influenceur enregistre : '+(document.getElementById('infName').value||'Mon influenceur'))};
-document.getElementById('copyRefBtn').onclick=function(){setMsg('refMsg','Lien copie. Commission apres premier paiement confirme.')};
-document.getElementById('sendChat').onclick=function(){var t=document.getElementById('chatInput').value.trim();if(!t)return;var b=document.getElementById('chatBox');var u=document.createElement('div');u.innerHTML='<b>Toi :</b> '+t;b.appendChild(u);var a=document.createElement('div');a.innerHTML='<b>MK-D AI :</b> ... je reflechis ...';b.appendChild(a);document.getElementById('chatInput').value='';fetch('https://mkd-ai.onrender.com/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:t})}).then(function(r){return r.json()}).then(function(j){if(j.reply){a.innerHTML='<b>MK-D AI (reel) :</b> '+j.reply}else{a.innerHTML='<b>MK-D AI :</b> Erreur : '+(j.error||'inconnu')}}).catch(function(e){a.innerHTML='<b>MK-D AI :</b> Serveur injoignable pour linstant. Verifie que mkd-ai est Live.'})};
-</script>
-</body>
-</html>
+var $=function(i){return document.getElementById(i)},tk="",JH={"Content-Type":"application/json"},type="video",dp=null,isOwner=false,chat=[];
+var FM={"9:16":"9/16","16:9":"16/9","1:1":"1/1","4:5":"4/5"};
+try{tk=localStorage.getItem("tk")||"";var qs=new URLSearchParams(location.search);if(qs.get("ref"))localStorage.setItem("ref",qs.get("ref"))}catch(e){}
+function pg(id){document.querySelectorAll(".page").forEach(function(p){p.classList.toggle("on",p.id==="p-"+id)});document.querySelectorAll("#nav button").forEach(function(b){b.classList.toggle("on",b.dataset.p===id)});window.scrollTo(0,0)}
+function msg(id,t){$(id).textContent=t}
+async function api(p,o){o=o||{};o.headers=Object.assign({},o.headers||{},tk?{Authorization:"Bearer "+tk}:{});var r=await fetch(p,o),d={};try{d=await r.json()}catch(e){}
+ if(!r.ok){if(r.status===401&&tk)out();throw new Error(typeof d.detail==="string"?d.detail:"Erreur "+r.status)}return d}
+function ui(){$("loginForm").classList.toggle("hide",!!tk);$("userBox").classList.toggle("hide",!tk)}
+function out(){tk="";isOwner=false;try{localStorage.removeItem("tk")}catch(e){}ui();render([],$("myList"));render([],$("myList2"));msg("acct","Connecte-toi sur la page Accueil.");$("adminBox").classList.add("hide");msg("loginMsg","Deconnecte.")}
+function render(list,box){box.textContent="";if(!tk){box.textContent="Connecte-toi pour retrouver tes creations.";return}if(!list.length){box.textContent="Aucune creation pour l'instant.";return}
+ list.forEach(function(x){var d=document.createElement("div");d.className="scene";d.append((x.kind==="image"?"🖼️ Image":"🎬 Video")+" - "+new Date(x.ts*1000).toLocaleString()+" - "+x.status+" ");if(x.url){var a=document.createElement("a");a.href=x.url;a.target="_blank";a.textContent="Ouvrir / telecharger";a.style.color="#d4af37";d.append(a)}box.append(d)})}
+async function refresh(){ui();if(!tk)return;try{var m=await api("/me");isOwner=m.owner;$("userEmail").textContent=m.email;
+ var plan=m.owner?"Proprietaire (gratuit, sans limite)":(m.sub_until*1000>Date.now()?"Abonne jusqu'au "+new Date(m.sub_until*1000).toLocaleDateString():"Compte gratuit");msg("plan",plan);msg("acct",m.email+" - "+plan);
+ $("ownBox").classList.toggle("hide",m.owner);$("adminBox").classList.toggle("hide",!m.owner);
+ var l=await api("/jobs");render(l,$("myList"));render(l,$("myList2"));
+ var r=await api("/referral");$("refLink").value=r.link;msg("refMsg",r.signups+" inscription(s), "+r.paid+" paiement(s) confirme(s), commissions : "+r.commission_fcfa+" FCFA")}catch(e){}}
+async function auth(k){try{var b={email:$("em").value,password:$("pw").value};if(k==="register"){var r=localStorage.getItem("ref");if(r)b.ref=r}
+ var d=await api("/auth/"+k,{method:"POST",headers:JH,body:JSON.stringify(b)});tk=d.token;localStorage.setItem("tk",tk);$("pw").value="";msg("loginMsg","");refresh()}catch(e){msg("loginMsg",e.message)}}
+$("li").onclick=function(){auth("login")};$("rg").onclick=function(){auth("register")};$("lo").onclick=out;
+$("fgLink").onclick=function(e){e.preventDefault();$("fgBox").classList.toggle("hide")};
+$("fgBtn").onclick=async function(){try{await api("/auth/forgot",{method:"POST",headers:JH,body:JSON.stringify({email:$("fgEm").value})});msg("loginMsg","Si ce compte existe, un email avec un lien vient d'etre envoye.")}catch(e){msg("loginMsg",e.message)}};
+var rt=null;try{rt=new URLSearchParams(location.search).get("reset")}catch(e){}if(rt)$("resetBox").classList.remove("hide");
+$("rsBtn").onclick=async function(){try{await api("/auth/reset",{method:"POST",headers:JH,body:JSON.stringify({token:rt,password:$("rsPw").value})});msg("rsMsg","Mot de passe change. Tu peux te connecter.");history.replaceState(null,"","/")}catch(e){msg("rsMsg",e.message)}};
+$("del").onclick=async function(){if(!tk||!confirm("Supprimer definitivement ton compte et tes creations ?"))return;try{await api("/me",{method:"DELETE"});out();msg("loginMsg","Compte supprime.")}catch(e){msg("acctMsg",e.message)}};
+$("ob").onclick=async function(){try{await api("/owner/unlock",{method:"POST",headers:JH,body:JSON.stringify({code:$("oc").value})});$("oc").value="";refresh()}catch(e){msg("acctMsg",e.message)}};
+$("aiTest").onclick=async function(){try{var s=await api("/admin/test-ai");var o=$("adminOut");o.classList.remove("hide");o.textContent="Texte IA : "+s.texte+"\nModele video : "+s.modele_video}catch(e){msg("acctMsg",e.message)}};
+$("stBtn").onclick=async function(){try{var s=await api("/status");var o=$("adminOut");o.classList.remove("hide");o.textContent=Object.keys(s).map(function(k){return k+" : "+s[k]}).join("\n")}catch(e){msg("acctMsg",e.message)}};
+$("adminBtn").onclick=async function(){try{var s=await api("/admin/stats");var o=$("adminOut");o.classList.remove("hide");o.textContent="Clients : "+s.users+"\nEncaisse : "+s.paid_fcfa+" FCFA\nVideos : "+s.videos+" - Images : "+s.images+"\nSignalements : "+s.reports+"\nCommissions dues : "+s.commissions_fcfa+" FCFA"}catch(e){msg("acctMsg",e.message)}};
+$("rp").onclick=async function(){if(!tk){msg("acctMsg","Connecte-toi d'abord.");return}var r=prompt("Decris le probleme :");if(!r)return;try{await api("/reports",{method:"POST",headers:JH,body:JSON.stringify({job:"",reason:r.slice(0,500)})});msg("acctMsg","Merci, signalement envoye.")}catch(e){msg("acctMsg",e.message)}};
+$("copyRefBtn").onclick=function(){var l=$("refLink");if(!l.value)return;l.select();try{navigator.clipboard.writeText(l.value)}catch(e){document.execCommand("copy")}msg("refMsg","Lien copie.")};
+
+function setType(t){type=t;document.querySelectorAll("#chips .chip").forEach(function(c){c.classList.toggle("on",c.dataset.t===t)});
+ $("musicBox").classList.toggle("hide",t!=="music");$("vidOpts").classList.toggle("hide",t==="image");$("newVoice").classList.toggle("hide",t==="image");$("photoBox").classList.toggle("hide",t==="image");msg("newMsg","")}
+document.querySelectorAll("#chips .chip").forEach(function(c){c.onclick=function(){setType(c.dataset.t)}});
+function go(t,pre){setType(t);if(pre&&!$("newPrompt").value)$(
