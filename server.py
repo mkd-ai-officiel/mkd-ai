@@ -1,7 +1,7 @@
 import os, json, urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler, HTTPServer
 KEY = os.environ.get('GEMINI_API_KEY', '')
-MODEL = 'gemini-2.0-flash'
+MODEL = 'gemini-3.8-flash'
 class H(BaseHTTPRequestHandler):
     def _send(self, code, obj):
         data = json.dumps(obj).encode('utf-8')
