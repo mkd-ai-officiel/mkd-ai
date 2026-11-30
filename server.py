@@ -1,7 +1,8 @@
 import os, json, urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler, HTTPServer
 KEY = os.environ.get('GEMINI_API_KEY', '')
-MODELS = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash']
+MODELS = ['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-2.0-flash']
+VER = 'v1'
 class H(BaseHTTPRequestHandler):
     def _send(self, code, obj):
         data = json.dumps(obj).encode('utf-8')
@@ -32,7 +33,7 @@ class H(BaseHTTPRequestHandler):
             return
         last_err = 'Aucun modele dispo'
         for MODEL in MODELS:
-            url = 'https://generativelanguage.googleapis.com/v1beta/models/' + MODEL + ':generateContent?key=' + KEY
+            url = 'https://generativelanguage.googleapis.com/' + VER + '/models/' + MODEL + ':generateContent?key=' + KEY
             payload = json.dumps({'contents': [{'parts': [{'text': 'Tu es MK-D AI, assistant simple, utile, en francais. Reponds court et clair. Question: ' + msg}]}]}).encode('utf-8')
             req = urllib.request.Request(url, data=payload, headers={'Content-Type': 'application/json'}, method='POST')
             try:
@@ -47,13 +48,11 @@ class H(BaseHTTPRequestHandler):
                     return
             except urllib.error.HTTPError as e:
                 try:
-                    det = e.read().decode('utf-8')[:200]
+                    det = e.read().decode('utf-8')[:250]
                 except Exception:
                     det = ''
                 last_err = 'HTTP ' + str(e.code) + ' ' + MODEL + ' : ' + det
-                if e.code in (503, 429):
-                    continue
-                if e.code == 404:
+                if e.code in (503, 429, 404):
                     continue
                 break
             except Exception as e:
