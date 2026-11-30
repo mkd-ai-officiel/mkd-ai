@@ -11,13 +11,16 @@ from pydantic import BaseModel
 
 ENV = os.environ.get
 JWT_SECRET = ENV("JWT_SECRET", "")
-assert len(JWT_SECRET) >= 32, "JWT_SECRET manquant ou trop court (32 caractères min.)"
+JWT_OK = len(JWT_SECRET) >= 32
+if not JWT_OK:   # le serveur démarre quand même : secret temporaire, à remplacer dans Render (Environment)
+    print("!!! JWT_SECRET manquant ou trop court : secret temporaire utilisé, les connexions seront perdues à chaque redémarrage !!!")
+    JWT_SECRET = os.urandom(32).hex()
 BASE_URL = ENV("BASE_URL", "http://localhost:8000")
 OWNERS = {e.strip().lower() for e in ENV("OWNER_EMAILS", "").split(",") if e.strip()}
 OWNER_HASH = ENV("OWNER_CODE_HASH", "")
 PAY_SECRET = ENV("PAY_WEBHOOK_SECRET", "")
-DATA = Path(ENV("DATA_DIR", "data")); DATA.mkdir(exist_ok=True)
-DB = ENV("DB_PATH", "mkd.db")
+DATA = Path(ENV("DATA_DIR", "data")); DATA.mkdir(parents=True, exist_ok=True)
+DB = ENV("DB_PATH", "mkd.db"); Path(DB).parent.mkdir(parents=True, exist_ok=True)
 
 # ---- Tarifs (FCFA). Le serveur décide du prix, jamais l'application. ----
 TIERS = [(20, 0), (30, 8000), (40, 12000), (60, 20000)]
@@ -394,9 +397,4 @@ def run_job(jid, j, folder, photos, music, logo, ref):
             gen_clip(build_prompt(prompt, voice, j), base, img, raw)
             run(["ffmpeg", "-y", "-sseof", "-0.2", "-i", raw, "-frames:v", 1, last]); prev = last
             norm(raw, seg, n, w, h); parts.append(seg)
-            st("running", f"{i + 1}/{len(segs)}")
-        final = assemble(folder, parts, logo, music, j, w, sum(s.seconds for s in j.scenes))
-        with db() as c: c.execute("UPDATE jobs SET status='done', out=? WHERE id=?", (str(final), jid))
-    except Exception as e:
-        print("ERREUR job", jid, e)
-        st(
+            st("running", f"{i
