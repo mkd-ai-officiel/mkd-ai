@@ -11,16 +11,18 @@ header{position:sticky;top:0;background:#0b0b1e;padding:12px;display:flex;gap:8p
 nav{display:flex;gap:6px;flex-wrap:wrap}
 button{border:0;border-radius:999px;padding:10px 14px;cursor:pointer;font-weight:700;background:#1e1e3a;color:#fff}
 button.active{background:linear-gradient(90deg,#2563eb,#a855f7)}
-.page{display:none;padding:18px;max-width:900px;margin:0 auto}
+.page{display:none;padding:18px;max-width:920px;margin:0 auto}
 .page.show{display:block}
 .card{background:#12122b;border:1px solid #2a2a4a;border-radius:16px;padding:16px;margin:12px 0}
 h1{font-size:28px;line-height:1.2} h2{margin:0 0 8px} p{line-height:1.6;color:#d8d8ee}
 input,textarea,select{width:100%;padding:12px;border-radius:12px;border:1px solid #333;background:#0b0b1e;color:#fff;margin:8px 0}
 .btn-main{background:linear-gradient(90deg,#2563eb,#a855f7);color:#fff;width:100%;padding:14px;font-size:16px}
-img{max-width:100%;border-radius:12px}
+img{max-width:100%;border-radius:12px} video{width:100%;border-radius:12px;background:#000}
 .chat{background:#0b0b1e;border-radius:12px;padding:12px;min-height:120px;white-space:pre-wrap}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media(max-width:600px){.grid{grid-template-columns:1fr}}
+.prix{background:#0b0b1e;border:1px solid #a855f7;border-radius:12px;padding:10px;margin:6px 0;display:flex;justify-content:space-between}
+.small{font-size:13px;color:#aaa}
 </style>
 </head>
 <body>
@@ -30,6 +32,7 @@ img{max-width:100%;border-radius:12px}
 <button data-page="accueil" class="active">Accueil</button>
 <button data-page="assistant">Assistant IA</button>
 <button data-page="studios">Studios</button>
+<button data-page="clip">Clip Musique</button>
 <button data-page="influencer">Influencer</button>
 <button data-page="tarifs">Tarifs</button>
 <button data-page="compte">Compte</button>
@@ -39,32 +42,64 @@ img{max-width:100%;border-radius:12px}
 
 <div id="accueil" class="page show">
 <h1>CREEZ • GENEREZ • INSPIREZ</h1>
-<p>Bienvenue sur <b>MK-D AI</b>. Ecris une phrase, ajoute ta photo, et cree ton projet. Simple pour les debutants, complet pour les pros.</p>
+<p>Bienvenue sur <b>MK-D AI</b>. Pour les artistes africains : fais ton clip musical avec ta photo reelle, ta musique, 1 a 6 minutes, et poste sur YouTube, 【entity-Facebook¦canonical_name=Facebook】, TikTok.</p>
 <div class="grid">
-<div class="card"><h2>🎬 Creer un projet</h2><p>Ecris ton idee, choisis ton studio, genere.</p><button class="btn-main" onclick="go('assistant')">Aller a l'Assistant IA</button></div>
+<div class="card"><h2>🎬 Clip Musique</h2><p>Clip 1 a 6 minutes, avec ta photo, ta musique.</p><button class="btn-main" onclick="go('clip')">Faire mon clip</button></div>
 <div class="card"><h2>📸 Ma photo</h2><input type="file" accept="image/*" id="photoInput"><img id="photoPreview" style="display:none"><p id="photoMsg"></p></div>
 </div>
-<div class="card"><h2>Mes projets</h2><p id="projets">Aucun projet pour le moment. Cree ton premier projet dans l'Assistant IA.</p></div>
+<div class="card"><h2>Mes projets</h2><p id="projets">Aucun projet pour le moment. Va dans Clip Musique pour commencer.</p></div>
+<div class="card"><h2>💰 Prix Clip Musique</h2><p>1 min = 10 000 FCFA • 2 min = 20 000 FCFA • 3 min = 30 000 FCFA • 4 min = 40 000 FCFA • 5 min = 50 000 FCFA • 6 min = 60 000 FCFA<br><span class="small">Proprietaire MK-D AI : gratuit. Clients : paient pour faire leurs clips.</span></p><button onclick="go('tarifs')">Voir tous les prix</button></div>
 </div>
 
 <div id="assistant" class="page">
 <h1>Assistant IA</h1>
-<p>Le cerveau de MK-D AI. Il repond tout de suite, meme sans Google.</p>
-<div class="card"><div class="chat" id="chat">Bonjour ! Je suis MK-D AI. Dis-moi ton projet : par exemple "Je veux une video TikTok de 30 secondes pour vendre mes vetements".</div>
-<textarea id="msg" rows="3" placeholder="Ecris ton projet ici... Ex: Je veux une video pour TikTok"></textarea>
-<button class="btn-main" onclick="envoyer()">Envoyer a l'Assistant IA</button>
-<p style="font-size:13px;color:#aaa">Astuce : Ecris "video", "musique", "photo", "influenceur" ou "business" pour que je t'aide.</p></div>
+<p>Le cerveau de MK-D AI. Il repond tout de suite.</p>
+<div class="card"><div class="chat" id="chat">Bonjour ! Je suis MK-D AI. Dis-moi ton projet : par exemple "Je veux un clip de 3 minutes pour ma musique".</div>
+<textarea id="msg" rows="3" placeholder="Ecris ton projet ici..."></textarea>
+<button class="btn-main" onclick="envoyer()">Envoyer a l'Assistant IA</button></div>
 </div>
 
 <div id="studios" class="page">
 <h1>Studios</h1>
 <div class="grid">
+<div class="card"><h2>🎵 Clip Musique</h2><p>Clip 1 a 6 min, avec ta photo et ta musique.</p><button onclick="go('clip')">Utiliser</button></div>
 <div class="card"><h2>🎬 Video + Real Face</h2><p>Video avec ta photo, visage reel.</p><button onclick="go('assistant')">Utiliser</button></div>
-<div class="card"><h2>🎵 Clip Musique</h2><p>Clip avec ta musique.</p><button onclick="go('assistant')">Utiliser</button></div>
 <div class="card"><h2>🎨 Image</h2><p>Image IA, affiche, cover.</p><button onclick="go('assistant')">Utiliser</button></div>
 <div class="card"><h2>🎤 Voix</h2><p>Voix IA, narration.</p><button onclick="go('assistant')">Utiliser</button></div>
 <div class="card"><h2>👩‍🎤 Influenceur</h2><p>Cree ton influenceur IA.</p><button onclick="go('influencer')">Utiliser</button></div>
 <div class="card"><h2>💼 Business & Pubs</h2><p>Pub pour vendre.</p><button onclick="go('assistant')">Utiliser</button></div>
+</div>
+</div>
+
+<div id="clip" class="page">
+<h1>🎵 Clip Musique - 1 a 6 minutes</h1>
+<p>Pour les artistes : ta photo reelle, ta musique, ton clip, tout seul. Apres, tu telecharges et tu postes sur YouTube, 【entity-Facebook¦canonical_name=Facebook】, TikTok.</p>
+<div class="card">
+<h2>1. Ton artiste</h2>
+<input id="clipNom" placeholder="Nom de l'artiste, ex: MK-D">
+<input id="clipTitre" placeholder="Titre de la musique, ex: Ma vie a change">
+<h2>2. Ta photo reelle</h2>
+<input type="file" accept="image/*" id="clipPhoto">
+<p class="small">Ta photo sert de reference. Le visage reste le meme dans toute la video.</p>
+<h2>3. Ta musique</h2>
+<input type="file" accept="audio/*" id="clipMusique">
+<p class="small">Ta musique MP3. Elle sera mise sur la video a la fin.</p>
+<h2>4. Duree et prix</h2>
+<select id="clipDuree" onchange="majPrix()">
+<option value="1">1 minute - 10 000 FCFA</option>
+<option value="2">2 minutes - 20 000 FCFA</option>
+<option value="3" selected>3 minutes - 30 000 FCFA</option>
+<option value="4">4 minutes - 40 000 FCFA</option>
+<option value="5">5 minutes - 50 000 FCFA</option>
+<option value="6">6 minutes - 60 000 FCFA</option>
+</select>
+<p id="prixAff">Prix : 30 000 FCFA pour 3 minutes. Proprietaire : gratuit.</p>
+<textarea id="clipPrompt" rows="4" placeholder="Decris ton clip : ex: Clip comique realiste, je suis devant ma maison, je danse dans la rue, meme visage, memes vetements, en journee, pas de nuit, voix masculine africaine, expressions droles"></textarea>
+<button class="btn-main" onclick="genererClip()">🎬 Generer mon clip</button>
+<p id="clipStatus" class="small"></p>
+<video id="clipVideo" controls style="display:none"></video>
+<button class="btn-main" id="btnTelecharger" style="display:none" onclick="telecharger()">⬇️ Telecharger ma video pour YouTube / TikTok / 【entity-Facebook¦canonical_name=Facebook】</button>
+<p class="small">Comment ca marche : l'appli fait des petits clips de 8 a 15 secondes, les uns apres les autres, avec ton visage, puis elle les colle pour faire 1 a 6 minutes. Pour le test, on fait d'abord le 1er clip de 10 secondes. Apres, on fait les autres.</p>
 </div>
 </div>
 
@@ -78,23 +113,35 @@ img{max-width:100%;border-radius:12px}
 </div>
 
 <div id="tarifs" class="page">
-<h1>Tarifs</h1>
-<div class="card"><h2>Gratuit - 0 €</h2><p>Decouvrir, 3 projets.</p><button onclick="go('compte')">Choisir</button></div>
-<div class="card"><h2>Pro - 9,99 € / mois</h2><p>Videos 60s, tous les studios.</p><button onclick="go('compte')">Choisir</button></div>
-<div class="card"><h2>Business - 29,99 € / mois</h2><p>Pour vendre, pubs, influenceur.</p><button onclick="go('compte')">Choisir</button></div>
+<h1>Tarifs - Clip Musique</h1>
+<p>Pour les artistes africains. Proprietaire MK-D AI : gratuit. Clients : paient.</p>
+<div class="card">
+<div class="prix"><span>🎵 Clip 1 minute</span><b>10 000 FCFA</b></div>
+<div class="prix"><span>🎵 Clip 2 minutes</span><b>20 000 FCFA</b></div>
+<div class="prix"><span>🎵 Clip 3 minutes</span><b>30 000 FCFA</b></div>
+<div class="prix"><span>🎵 Clip 4 minutes</span><b>40 000 FCFA</b></div>
+<div class="prix"><span>🎵 Clip 5 minutes</span><b>50 000 FCFA</b></div>
+<div class="prix"><span>🎵 Clip 6 minutes</span><b>60 000 FCFA</b></div>
+<p class="small">Chaque clip : photo reelle, meme visage, musique de l'artiste, telechargement pour YouTube, Facebook, TikTok.</p>
+<button class="btn-main" onclick="go('clip')">Faire mon clip maintenant</button>
+</div>
+<div class="card"><h2>Video comique / Pub</h2><p>Video 40 secondes, 10 000 FCFA. Meme systeme : photo reelle, video reelle, telechargement.</p></div>
 </div>
 
 <div id="compte" class="page">
 <h1>Compte</h1>
-<div class="card"><input id="email" placeholder="Ton email"><input id="pass" type="password" placeholder="Mot de passe"><button class="btn-main" onclick="creerCompte()">Creer mon compte</button><p id="compteMsg"></p><p style="font-size:13px;color:#aaa">Ton compte est garde dans ton telephone, pour le moment. Pas besoin de serveur.</p></div>
+<div class="card"><input id="email" placeholder="Ton email"><input id="pass" type="password" placeholder="Mot de passe"><button class="btn-main" onclick="creerCompte()">Creer mon compte</button><p id="compteMsg"></p><p class="small">Proprietaire : gratuit. Clients : compte + paiement MoMo pour generer le clip.</p></div>
 </div>
 
 <div id="parrainage" class="page">
 <h1>Parrainage</h1>
-<div class="card"><p>Partage MK-D AI avec tes amis. Quand ils s'inscrivent, tu gagnes des credits.</p><p><b>Ton lien :</b> https://mkd-ai-1.onrender.com/?ref=toi</p><button class="btn-main" onclick="copier()">Copier mon lien</button><p id="parMsg"></p></div>
+<div class="card"><p>Partage MK-D AI avec tes amis artistes. Quand ils font un clip, tu gagnes.</p><p><b>Ton lien :</b> https://mkd-ai-1.onrender.com/?ref=toi</p><button class="btn-main" onclick="copier()">Copier mon lien</button><p id="parMsg"></p></div>
 </div>
 
 <script>
+var API = 'https://mkd-ai.onrender.com';
+var photoBase64 = '';
+var derniereVideoUrl = '';
 function go(page){
   var pages=document.querySelectorAll('.page');
   for(var i=0;i<pages.length;i++){pages[i].classList.remove('show');}
@@ -107,55 +154,86 @@ function go(page){
 document.getElementById('menu').addEventListener('click', function(e){
   if(e.target && e.target.getAttribute('data-page')){ go(e.target.getAttribute('data-page')); }
 });
+function majPrix(){
+  var d=document.getElementById('clipDuree').value;
+  var prix=parseInt(d)*10000;
+  document.getElementById('prixAff').textContent='Prix : '+prix+' FCFA pour '+d+' minute(s). Proprietaire : gratuit.';
+}
 function envoyer(){
   var input=document.getElementById('msg');
   var txt=input.value.trim();
-  if(!txt){document.getElementById('chat').textContent='Ecris d\'abord ton projet, par exemple : Je veux une video TikTok.';return;}
+  if(!txt){document.getElementById('chat').textContent='Ecris d\'abord ton projet.';return;}
   var chat=document.getElementById('chat');
   chat.textContent='Toi : '+txt+'\n\nMK-D AI reflechit...';
   var bas=txt.toLowerCase();
   var rep='';
-  if(bas.indexOf('video')>-1 || bas.indexOf('tiktok')>-1 || bas.indexOf('youtube')>-1 || bas.indexOf('facebook')>-1){
-    rep='Parfait ! Pour ta video, fais ca :\n1. Ecris ton scenario en 3 phrases : debut, milieu, fin.\n2. Ajoute ta photo dans Accueil.\n3. Choisis Studio Video + Real Face.\n4. Duree : 30 secondes pour TikTok, 60 secondes pour YouTube.\n\nVeux-tu que je t\'ecrive le scenario maintenant ? Ecris : "Ecris mon scenario : [ton sujet]"';
-  } else if(bas.indexOf('musique')>-1 || bas.indexOf('clip')>-1){
-    rep='Pour ton clip musique :\n1. Choisis ta musique.\n2. Ecris 2 phrases sur l\'ambiance : joyeux, triste, motive.\n3. Choisis Studio Clip Musique.\n\nDis-moi le titre de ta musique et je te prepare le plan du clip.';
-  } else if(bas.indexOf('photo')>-1 || bas.indexOf('image')>-1){
-    rep='Pour ta photo / image :\n1. Ajoute ta photo dans Accueil.\n2. Ecris ce que tu veux : "Photo elegante, fond bleu".\n3. Choisis Studio Image.\n\nEnvoie-moi ta photo et ta phrase, je te dis quoi faire.';
-  } else if(bas.indexOf('influenceur')>-1){
-    rep='Pour ton influenceur :\n1. Va dans Influenceur.\n2. Choisis un nom et un style.\n3. Cree-le, puis demande-moi : "Ecris une video pour mon influenceur [nom]".';
-  } else if(bas.indexOf('business')>-1 || bas.indexOf('vendre')>-1 || bas.indexOf('pub')>-1){
-    rep='Pour vendre :\n1. Dis-moi ce que tu vends.\n2. Dis-moi qui doit acheter : femmes, hommes, jeunes ?\n3. Je te prepare une pub de 30 secondes.\n\nDis-moi : "Je vends [ton produit]".';
-  } else if(bas.indexOf('bonjour')>-1 || bas.indexOf('salut')>-1){
-    rep='Bonjour ! Ca va ? Je suis la. Dis-moi ton projet, je t\'aide pas a pas. Exemple : "Je veux une video TikTok".';
+  if(bas.indexOf('clip')>-1 || bas.indexOf('musique')>-1){
+    rep='Parfait pour ton clip !\n1. Va dans Clip Musique.\n2. Mets ta photo reelle et ta musique.\n3. Choisis ta duree : 1 min = 10 000 FCFA, 3 min = 30 000 FCFA, 6 min = 60 000 FCFA.\n4. Clique sur Generer mon clip.\n\nDis-moi le titre de ta musique et je te prepare le scenario.';
+  } else if(bas.indexOf('video')>-1 || bas.indexOf('100 millions')>-1){
+    rep='Pour ta video des 100 millions :\n1. Va dans Clip Musique, duree 1 minute.\n2. Mets ta photo.\n3. Ecris ton scenario : devant ta maison, en journee, pas de nuit, tu recois le message, tu danses, ton ami te demande 50 000, tu decouvres que c\'est 100 points.\n\nOn genere clip par clip, 8 secondes a la fois, puis on colle pour faire 1 minute.';
   } else {
-    rep='J\'ai compris : "'+txt+'"\n\nVoici ton plan :\n1. Ecris ton idee en 1 phrase claire.\n2. Ajoute ta photo si c\'est une video avec ton visage.\n3. Choisis ton studio dans Studios.\n\nSi tu veux, dis-moi : "Ecris mon scenario pour : '+txt+'" et je te l\'ecris.';
+    rep='J\'ai compris : "'+txt+'"\n\nVa dans Clip Musique, mets ta photo et ta musique, choisis ta duree, et clique sur Generer mon clip.';
   }
-  setTimeout(function(){
-    chat.textContent='Toi : '+txt+'\n\nMK-D AI :\n'+rep;
-    document.getElementById('projets').textContent='Dernier projet : '+txt;
-  }, 400);
+  setTimeout(function(){ chat.textContent='Toi : '+txt+'\n\nMK-D AI :\n'+rep; document.getElementById('projets').textContent='Dernier projet : '+txt; }, 400);
   input.value='';
 }
 function creerInf(){
   var nom=document.getElementById('infNom').value.trim()||'Ton influenceur';
   var style=document.getElementById('infStyle').value;
-  document.getElementById('infResult').textContent='Bravo ! '+nom+' est cree, style '+style+'. Maintenant va dans Assistant IA et ecris : "Ecris une video pour '+nom+'"';
+  document.getElementById('infResult').textContent='Bravo ! '+nom+' est cree, style '+style+'. Va dans Clip Musique pour lui faire un clip.';
 }
 function creerCompte(){
   var email=document.getElementById('email').value.trim();
   if(!email){document.getElementById('compteMsg').textContent='Ecris ton email d\'abord.';return;}
   try{localStorage.setItem('mkd_email', email);}catch(e){}
-  document.getElementById('compteMsg').textContent='Compte cree pour '+email+' ! Bienvenue sur MK-D AI. Va dans Assistant IA pour commencer.';
+  document.getElementById('compteMsg').textContent='Compte cree pour '+email+' ! Bienvenue sur MK-D AI.';
 }
-function copier(){
-  document.getElementById('parMsg').textContent='Lien copie ! Partage-le a tes amis.';
+function copier(){ document.getElementById('parMsg').textContent='Lien copie ! Partage-le a tes amis artistes.'; }
+function telecharger(){
+  if(!derniereVideoUrl){ alert('Genere d\'abord ton clip.'); return; }
+  var a=document.createElement('a'); a.href=derniereVideoUrl; a.download='mkd-ai-clip.mp4'; a.click();
 }
 document.getElementById('photoInput').addEventListener('change', function(e){
   var f=e.target.files[0]; if(!f) return;
   var r=new FileReader();
-  r.onload=function(ev){var img=document.getElementById('photoPreview'); img.src=ev.target.result; img.style.display='block'; document.getElementById('photoMsg').textContent='Photo ajoutee ! Maintenant va dans Assistant IA et dis-moi ce que tu veux faire avec cette photo.';};
+  r.onload=function(ev){var img=document.getElementById('photoPreview'); img.src=ev.target.result; img.style.display='block'; document.getElementById('photoMsg').textContent='Photo ajoutee !'; photoBase64=ev.target.result;};
   r.readAsDataURL(f);
 });
+document.getElementById('clipPhoto').addEventListener('change', function(e){
+  var f=e.target.files[0]; if(!f) return;
+  var r=new FileReader();
+  r.onload=function(ev){ photoBase64=ev.target.result; document.getElementById('clipStatus').textContent='Photo reelle ajoutee. Visage garde pour tout le clip.'; };
+  r.readAsDataURL(f);
+});
+async function genererClip(){
+  var nom=document.getElementById('clipNom').value.trim()||'Artiste';
+  var titre=document.getElementById('clipTitre').value.trim()||'Mon clip';
+  var duree=document.getElementById('clipDuree').value;
+  var prompt=document.getElementById('clipPrompt').value.trim()||'Clip musical realiste, meme visage que la photo, memes vetements, en journee, pas de nuit, expressions droles, danse, montage dynamique';
+  var fullPrompt='Clip musical realiste, vertical 9:16, artiste '+nom+', titre '+titre+', duree '+duree+' minute(s). Utiliser la photo comme reference obligatoire, conserver exactement le visage, la peau, les traits. '+prompt+'. Garder le meme visage et les memes vetements. Pas de texte aleatoire a l\'ecran. En journee, pas de nuit.';
+  var status=document.getElementById('clipStatus');
+  var nbClips=Math.ceil(parseInt(duree)*60/10);
+  status.textContent='Generation en cours... Clip 1 sur '+nbClips+' (10 secondes). Attends 1 a 2 minutes, ne ferme pas. Le moteur Omni travaille.';
+  try{
+    var res=await fetch(API+'/api/video', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({prompt: fullPrompt, image: photoBase64, aspect_ratio:'9:16', resolution:'720p'})});
+    var j=await res.json();
+    if(j.video_base64){
+      var url='data:video/mp4;base64,'+j.video_base64;
+      derniereVideoUrl=url;
+      var v=document.getElementById('clipVideo'); v.src=url; v.style.display='block';
+      document.getElementById('btnTelecharger').style.display='block';
+      status.textContent='Bravo ! Clip 1 sur '+nbClips+' genere ! C\'est ta video reelle, avec ton visage. Clique sur Telecharger pour la poster sur YouTube / TikTok / Facebook. Pour faire les '+nbClips+' clips de '+duree+' minute(s), on clique a nouveau sur Generer pour le clip suivant.';
+      document.getElementById('projets').textContent='Dernier projet : Clip '+titre+' - '+duree+' min';
+    } else if(j.video_uri){
+      status.textContent='Video generee, mais trop grande : '+j.video_uri+'. Telecharge-la avec ta cle.';
+    } else {
+      status.textContent='Erreur : '+(j.error||'Pas de video. Verifie que la facturation est activee dans AI Studio pour Omni, sinon Omni ne marche pas.');
+    }
+  } catch(e){
+    status.textContent='Erreur reseau : '+e.message+'. Verifie que le serveur mkd-ai est en ligne sur Render.';
+  }
+}
+majPrix();
 </script>
 </body>
- </html>
+</html>
